@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# Xcode / Swift
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Локальные артефакты времени выполнения
+*.app
+evidence-ledger.jsonl

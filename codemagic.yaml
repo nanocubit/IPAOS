@@ -1,0 +1,29 @@
+# Codemagic выполняет unsigned Simulator build — проверка компиляции, а не установка на iPhone.
+# Layout репозитория: iPAOS.xcodeproj лежит в КОРНЕ (так и разложено) —
+# working_directory не требуется. Workflow задаётся этим файлом (ios-ipaos).
+# Не добавляйте Apple ID, сертификаты или пароли в репозиторий — для этой сборки они не нужны.
+
+workflows:
+  ios-ipaos:
+    name: iPAOS iOS simulator build
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Show toolchain and project targets
+        script: |
+          xcodebuild -version
+          xcodebuild -list -project iPAOS.xcodeproj
+      - name: Compile for iOS Simulator
+        script: |
+          xcodebuild \
+            -project iPAOS.xcodeproj \
+            -scheme iPAOS \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+    artifacts:
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphonesimulator/*.app
