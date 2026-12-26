@@ -8,7 +8,7 @@ iPAOS → Shortcuts (x-callback-url) → Ask ChatGPT / Ask Claude → ipaos://re
 
 v0.3 превращает передачу текста из v0.2 в полноценный протокол: корреляция задач, защита колбэков от подделки, два независимых подтверждения и персистентный журнал доказательств.
 
-**Важно:** компиляция ещё не выполнялась — рабочая среда проекта без macOS/Xcode. Проверить её можно бесплатной сборкой в Codemagic (`codemagic.yaml`, unsigned Simulator build) или локально в Xcode. Приложение не получает произвольный доступ к интерфейсам других приложений.
+**Статус:** компиляция подтверждена зелёной сборкой Codemagic (workflow `ios-ipaos`, mac_mini_m2, unsigned Simulator build). Установка на iPhone и device-тесты протокола пока не выполнялись. Приложение не получает произвольный доступ к интерфейсам других приложений.
 
 ## Структура репозитория
 
@@ -22,7 +22,12 @@ iPAOS/Core/EventLedger.swift    персистентный evidence-ledger.jsonl
 iPAOS/Info.plist                полный набор ключей + URL scheme ipaos
 codemagic.yaml                  CI: unsigned Simulator build (mac_mini_m2)
 PROJECT_STATUS.md               чек-лист готовности v0.3
+research/                       исследовательские пакеты R-программы iPAOS
 ```
+
+## research/
+
+Каталог исследовательских пакетов программы R2.2b. Первый пакет — **AXFreefallA4**: исполняемая реконструкция механизмов Accessibility проекта Freefall (`walidboulanouar/freefall`, pin `a85dec9`, MIT), 13 исходников и 48 тестов реконструкции; статус NOT EXECUTED, находки классифицированы Observed / Reconstructed / Assumption / Unresolved. Границы утверждений — в [research/R2.2b_A4_Freefall/AXFreefallA4/docs/A4_DETERMINATIONS.md](research/R2.2b_A4_Freefall/AXFreefallA4/docs/A4_DETERMINATIONS.md).
 
 ## Что нового в v0.3
 
