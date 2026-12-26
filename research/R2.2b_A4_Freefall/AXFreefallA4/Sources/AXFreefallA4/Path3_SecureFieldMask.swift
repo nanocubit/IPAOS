@@ -81,7 +81,9 @@ public enum Path3_SecureFieldMask {
         ) -> ScanClaim {
             lock.lock(); defer { lock.unlock() }
 
-            let pidChanged = (_activePID != pid)
+            // nil activePID = first observation, not a pid switch;
+            // a warm cache stays valid within TTL.
+            let pidChanged = (_activePID != nil && _activePID != pid)
             _activePID = pid
 
             let ttlExpired: Bool

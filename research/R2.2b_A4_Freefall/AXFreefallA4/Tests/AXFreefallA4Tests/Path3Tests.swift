@@ -5,12 +5,6 @@ import XCTest
 
 final class Path3Tests: XCTestCase {
 
-    private func stubLauncher(
-        captured: UnsafeMutablePointer<((Path3_SecureFieldMask.ScanResult) -> Void)?>
-    ) -> Path3_SecureFieldMask.ScanLauncher {
-        return { _, completion in captured.pointee = completion }
-    }
-
     private func syncLauncher(
         result: Path3_SecureFieldMask.ScanResult
     ) -> Path3_SecureFieldMask.ScanLauncher {
@@ -70,7 +64,7 @@ final class Path3Tests: XCTestCase {
             focused: .none,
             pid: 42, state: state,
             clock: { 0 },
-            launchScan: stubLauncher(captured: &captured)
+            launchScan: { _, completion in captured = completion }
         )
         XCTAssertEqual(verdict, .mask([]))
         XCTAssertNotNil(captured)
@@ -89,7 +83,7 @@ final class Path3Tests: XCTestCase {
             focused: .none,
             pid: 42, state: state,
             clock: { 0.05 }, ttl: 0.3,
-            launchScan: stubLauncher(captured: &captured)
+            launchScan: { _, completion in captured = completion }
         )
         XCTAssertEqual(verdict, .mask([known]))
         XCTAssertNil(captured)
@@ -104,7 +98,7 @@ final class Path3Tests: XCTestCase {
             focused: .none,
             pid: 42, state: state,
             clock: { 0 },
-            launchScan: stubLauncher(captured: &captured)
+            launchScan: { _, completion in captured = completion }
         )
         captured?(.init(rects: [rect], capped: false))
 
@@ -122,7 +116,7 @@ final class Path3Tests: XCTestCase {
             focused: .none,
             pid: 42, state: state,
             clock: { 0 },
-            launchScan: stubLauncher(captured: &captured),
+            launchScan: { _, completion in captured = completion },
             onLog: { logged = $0 }
         )
         captured?(.init(rects: [found], capped: true))
