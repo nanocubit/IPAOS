@@ -11,8 +11,8 @@ final class Path2Tests: XCTestCase {
             title: "   ",
             label: "Enter your password",
             placeholder: "Password",
-            help: "Help text",
             value: "hunter2",
+            help: "Help text",
             frame: CGRect(x: 100, y: 200, width: 200, height: 30),
             pid: 1234
         )
