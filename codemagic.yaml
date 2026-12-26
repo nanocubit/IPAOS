@@ -1,7 +1,9 @@
-# Codemagic выполняет unsigned Simulator build — проверка компиляции, а не установка на iPhone.
-# Layout репозитория: iPAOS.xcodeproj лежит в КОРНЕ (так и разложено) —
-# working_directory не требуется. Workflow задаётся этим файлом (ios-ipaos).
-# Не добавляйте Apple ID, сертификаты или пароли в репозиторий — для этой сборки они не нужны.
+# Codemagic выполняет unsigned сборки — проверка компиляции/тестов, а не установка на iPhone.
+# В файле два workflow (по умолчанию запускаются автоматически на каждый push):
+#   ios-ipaos           — Simulator build приложения iPAOS (xcodebuild, CODE_SIGNING_ALLOWED=NO);
+#   research-axfreefall — macOS SwiftPM сборка и swift test пакета AXFreefallA4 (research/).
+# Path-фильтры в codemagic.yaml не поддерживаются, поэтому на каждый push идут оба workflow.
+# Не добавляйте Apple ID, сертификаты или пароли в репозиторий — для этих сборок они не нужны.
 
 workflows:
   ios-ipaos:
@@ -27,3 +29,22 @@ workflows:
             build
     artifacts:
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphonesimulator/*.app
+
+  research-axfreefall:
+    name: AXFreefallA4 macOS SwiftPM tests
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Show toolchain
+        script: |
+          swift --version
+      - name: Build AXFreefallA4 (macOS 13+, swift-tools 5.9)
+        script: |
+          swift build \
+            --package-path research/R2.2b_A4_Freefall/AXFreefallA4
+      - name: Run tests (Path1-5 / Policy / Evidence / ElementContextName)
+        script: |
+          swift test \
+            --package-path research/R2.2b_A4_Freefall/AXFreefallA4
