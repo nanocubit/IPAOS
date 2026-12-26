@@ -12,7 +12,8 @@
 - [x] Native Xcode project (`iPAOS.xcodeproj/project.pbxproj`) + shared scheme
 - [x] Codemagic workflow `ios-ipaos` (unsigned simulator build) — repo root layout, no working_directory needed
 - [x] Public GitHub repo `nanocubit/IPAOS` — CI-ready layout (sources at root, README, .gitignore)
-- [ ] Xcode compilation — first check via Codemagic build (this environment has no macOS/Xcode)
+- [x] Xcode compilation — CONFIRMED: green Codemagic build (`ios-ipaos`, mac_mini_m2, unsigned simulator)
+- [x] Research package `AXFreefallA4` (R2.2b A4, Freefall reconstruction) published under `research/` — 25 files, 48 tests, NOT EXECUTED
 - [ ] Physical iPhone round-trip: result+done / done-without-result / cancelled / timeout matrix — not tested
 - [ ] Signed device IPA — requires Apple signing configuration
 
