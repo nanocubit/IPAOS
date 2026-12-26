@@ -1,6 +1,7 @@
 // Category: Reconstructed (subset of Freefall AXNode fields for A4)
 // Observed: description includes value without isSecure check (DA-007).
 
+import CoreGraphics
 import Foundation
 
 public struct AXNode: Equatable {

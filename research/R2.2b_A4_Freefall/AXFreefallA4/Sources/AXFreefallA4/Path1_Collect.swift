@@ -3,6 +3,7 @@
 // Source:   LiveSupport.swift:53-84 (a85dec9)
 // Determination: CLOSED — clean
 
+import CoreGraphics
 import Foundation
 
 public enum Path1_Collect {

@@ -11,6 +11,7 @@
 // Scope of atomicity: claimScanIfDue is atomic at DECISION level.
 // verdict() is NOT transactional.
 
+import CoreGraphics
 import Foundation
 
 public enum Path3_SecureFieldMask {

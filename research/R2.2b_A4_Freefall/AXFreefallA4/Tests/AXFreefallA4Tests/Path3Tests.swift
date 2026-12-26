@@ -1,3 +1,5 @@
+import CoreGraphics
+import Dispatch
 import XCTest
 @testable import AXFreefallA4
 
