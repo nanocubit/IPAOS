@@ -1,24 +1,41 @@
-# Codemagic выполняет unsigned сборки — проверка компиляции/тестов, а не установка на iPhone.
-# В файле два workflow (по умолчанию запускаются автоматически на каждый push):
-#   ios-ipaos           — Simulator build приложения iPAOS (xcodebuild, CODE_SIGNING_ALLOWED=NO);
-#   research-axfreefall — macOS SwiftPM сборка и swift test пакета AXFreefallA4 (research/).
-# Path-фильтры в codemagic.yaml не поддерживаются, поэтому на каждый push идут оба workflow.
-# Не добавляйте Apple ID, сертификаты или пароли в репозиторий — для этих сборок они не нужны.
+# iPAOS + AXFreefallA4 CI
+#
+# Workflow 1: iOS Simulator build.
+# Workflow 2: AXFreefallA4 build, tests, concurrency diagnostic,
+#             SHA-256 manifest, ZIP packaging and verification.
+#
+# IMPORTANT:
+# - Expected XCTest count: 48.
+# - Unsigned iOS build does not produce an installable IPA.
+# - CI results do not prove runtime behavior of the original Freefall project.
 
 workflows:
+
+  # ============================================================
+  # WORKFLOW 1 — iPAOS
+  # ============================================================
+
   ios-ipaos:
-    name: iPAOS iOS simulator build
+    name: iPAOS iOS Simulator build
     max_build_duration: 30
     instance_type: mac_mini_m2
+
     environment:
       xcode: latest
+
     scripts:
+
       - name: Show toolchain and project targets
         script: |
+          set -euo pipefail
+
           xcodebuild -version
           xcodebuild -list -project iPAOS.xcodeproj
+
       - name: Compile for iOS Simulator
         script: |
+          set -euo pipefail
+
           xcodebuild \
             -project iPAOS.xcodeproj \
             -scheme iPAOS \
@@ -27,24 +44,433 @@ workflows:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             build
+
     artifacts:
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphonesimulator/*.app
 
+
+  # ============================================================
+  # WORKFLOW 2 — AXFreefallA4
+  # ============================================================
+
   research-axfreefall:
-    name: AXFreefallA4 macOS SwiftPM tests
-    max_build_duration: 20
+    name: AXFreefallA4 build, tests and verified archive
+    max_build_duration: 30
     instance_type: mac_mini_m2
+
     environment:
       xcode: latest
+
     scripts:
-      - name: Show toolchain
+
+      # --------------------------------------------------------
+      # 1. SOURCE AND CI METADATA
+      # --------------------------------------------------------
+
+      - name: Resolve package and record CI metadata
         script: |
-          swift --version
-      - name: Build AXFreefallA4 (macOS 13+, swift-tools 5.9)
+          set -euo pipefail
+
+          PACKAGE_DIR="$CM_BUILD_DIR/research/R2.2b_A4_Freefall/AXFreefallA4"
+          REPORT_DIR="$CM_BUILD_DIR/artifacts/AXFreefallA4-reports"
+
+          EXPECTED_TESTS=48
+
+          test -f "$PACKAGE_DIR/Package.swift"
+
+          mkdir -p "$REPORT_DIR"
+
+          COMMIT="$(git -C "$CM_BUILD_DIR" rev-parse HEAD)"
+          BRANCH="$(git -C "$CM_BUILD_DIR" branch --show-current || true)"
+
+          {
+            echo "AXFreefallA4 CI metadata"
+            echo "======================="
+            echo "commit=$COMMIT"
+            echo "branch=$BRANCH"
+            echo "build_id=${BUILD_ID:-unknown}"
+            echo "build_number=${BUILD_NUMBER:-unknown}"
+            echo "workflow=${CM_WORKFLOW_NAME:-unknown}"
+            echo "expected_tests=$EXPECTED_TESTS"
+
+            echo
+            echo "[Swift]"
+            swift --version
+
+            echo
+            echo "[Xcode]"
+            xcodebuild -version
+
+            echo
+            echo "[Package.swift]"
+            cat "$PACKAGE_DIR/Package.swift"
+
+          } > "$REPORT_DIR/CI_METADATA.txt"
+
+          printf '%s\n' "$COMMIT" \
+            > "$REPORT_DIR/SOURCE_COMMIT.txt"
+
+          printf '%s\n' "$EXPECTED_TESTS" \
+            > "$REPORT_DIR/EXPECTED_TEST_COUNT.txt"
+
+
+      # --------------------------------------------------------
+      # 2. SWIFT BUILD
+      # --------------------------------------------------------
+
+      - name: Build AXFreefallA4
         script: |
+          set -euo pipefail
+
+          PACKAGE_DIR="$CM_BUILD_DIR/research/R2.2b_A4_Freefall/AXFreefallA4"
+          REPORT_DIR="$CM_BUILD_DIR/artifacts/AXFreefallA4-reports"
+
+          mkdir -p "$REPORT_DIR"
+
+          set +e
+
           swift build \
-            --package-path research/R2.2b_A4_Freefall/AXFreefallA4
-      - name: Run tests (Path1-5 / Policy / Evidence / ElementContextName)
+            --package-path "$PACKAGE_DIR" \
+            2>&1 | tee "$REPORT_DIR/BUILD_RESULTS.txt"
+
+          BUILD_STATUS=${PIPESTATUS[0]}
+
+          set -e
+
+          echo "$BUILD_STATUS" \
+            > "$REPORT_DIR/BUILD_EXIT_CODE.txt"
+
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "Swift build failed."
+            exit "$BUILD_STATUS"
+          fi
+
+
+      # --------------------------------------------------------
+      # 3. TEST SUITE
+      # --------------------------------------------------------
+
+      - name: Run AXFreefallA4 tests
         script: |
+          set -euo pipefail
+
+          PACKAGE_DIR="$CM_BUILD_DIR/research/R2.2b_A4_Freefall/AXFreefallA4"
+          REPORT_DIR="$CM_BUILD_DIR/artifacts/AXFreefallA4-reports"
+
+          EXPECTED_TESTS=48
+
+          mkdir -p "$REPORT_DIR"
+
+          set +e
+
           swift test \
-            --package-path research/R2.2b_A4_Freefall/AXFreefallA4
+            --package-path "$PACKAGE_DIR" \
+            2>&1 | tee "$REPORT_DIR/TEST_RESULTS.txt"
+
+          TEST_STATUS=${PIPESTATUS[0]}
+
+          set -e
+
+          echo "$TEST_STATUS" \
+            > "$REPORT_DIR/TEST_EXIT_CODE.txt"
+
+          if [ "$TEST_STATUS" -ne 0 ]; then
+            echo "Swift tests failed."
+            exit "$TEST_STATUS"
+          fi
+
+          EXECUTED_LINE="$(
+            grep -E 'Executed [0-9]+ tests?' \
+              "$REPORT_DIR/TEST_RESULTS.txt" \
+              | tail -n 1 || true
+          )"
+
+          if [ -z "$EXECUTED_LINE" ]; then
+            echo "Cannot determine XCTest execution count."
+            exit 1
+          fi
+
+          ACTUAL_TESTS="$(
+            printf '%s\n' "$EXECUTED_LINE" \
+              | grep -Eo '[0-9]+' \
+              | head -n 1
+          )"
+
+          echo "$ACTUAL_TESTS" \
+            > "$REPORT_DIR/ACTUAL_TEST_COUNT.txt"
+
+          echo "$EXECUTED_LINE" \
+            > "$REPORT_DIR/TEST_SUMMARY.txt"
+
+          if [ "$ACTUAL_TESTS" -ne "$EXPECTED_TESTS" ]; then
+            echo "Expected $EXPECTED_TESTS tests, got $ACTUAL_TESTS."
+            exit 1
+          fi
+
+          echo "PASS: $ACTUAL_TESTS tests."
+
+
+      # --------------------------------------------------------
+      # 4. STRICT CONCURRENCY DIAGNOSTIC
+      # --------------------------------------------------------
+
+      - name: Run strict concurrency diagnostic
+        script: |
+          set -euo pipefail
+
+          PACKAGE_DIR="$CM_BUILD_DIR/research/R2.2b_A4_Freefall/AXFreefallA4"
+          REPORT_DIR="$CM_BUILD_DIR/artifacts/AXFreefallA4-reports"
+
+          mkdir -p "$REPORT_DIR"
+
+          set +e
+
+          swift test \
+            --package-path "$PACKAGE_DIR" \
+            -Xswiftc -strict-concurrency=complete \
+            2>&1 | tee "$REPORT_DIR/STRICT_CONCURRENCY_RESULTS.txt"
+
+          STRICT_STATUS=${PIPESTATUS[0]}
+
+          set -e
+
+          WARNING_COUNT="$(
+            grep -c 'warning:' \
+              "$REPORT_DIR/STRICT_CONCURRENCY_RESULTS.txt" || true
+          )"
+
+          ERROR_COUNT="$(
+            grep -c 'error:' \
+              "$REPORT_DIR/STRICT_CONCURRENCY_RESULTS.txt" || true
+          )"
+
+          echo "$STRICT_STATUS" \
+            > "$REPORT_DIR/STRICT_CONCURRENCY_EXIT_CODE.txt"
+
+          echo "$WARNING_COUNT" \
+            > "$REPORT_DIR/STRICT_CONCURRENCY_WARNING_COUNT.txt"
+
+          echo "$ERROR_COUNT" \
+            > "$REPORT_DIR/STRICT_CONCURRENCY_ERROR_COUNT.txt"
+
+          if [ "$STRICT_STATUS" -ne 0 ]; then
+            echo "Strict concurrency diagnostic failed."
+            exit "$STRICT_STATUS"
+          fi
+
+          echo "Strict concurrency diagnostic completed."
+          echo "Warnings: $WARNING_COUNT"
+          echo "Errors: $ERROR_COUNT"
+
+
+      # --------------------------------------------------------
+      # 5. PACKAGE SOURCE AND GENERATE SHA256
+      # --------------------------------------------------------
+
+      - name: Assemble source package and SHA256 manifest
+        script: |
+          set -euo pipefail
+
+          PACKAGE_DIR="$CM_BUILD_DIR/research/R2.2b_A4_Freefall/AXFreefallA4"
+
+          REPORT_DIR="$CM_BUILD_DIR/artifacts/AXFreefallA4-reports"
+
+          ARTIFACT_DIR="$CM_BUILD_DIR/artifacts"
+
+          STAGE_DIR="$ARTIFACT_DIR/AXFreefallA4-package"
+
+          ZIP_PATH="$ARTIFACT_DIR/AXFreefallA4.zip"
+
+          rm -rf "$STAGE_DIR" "$ZIP_PATH" "$ZIP_PATH.sha256"
+
+          mkdir -p "$STAGE_DIR/reports"
+
+          # Copy package source and documentation.
+          # Exclude local build and Git directories.
+
+          rsync -a \
+            --exclude='.build/' \
+            --exclude='.git/' \
+            "$PACKAGE_DIR/" \
+            "$STAGE_DIR/"
+
+          # Include CI reports without modifying tracked source files.
+
+          rsync -a \
+            "$REPORT_DIR/" \
+            "$STAGE_DIR/reports/"
+
+          COMMIT="$(git -C "$CM_BUILD_DIR" rev-parse HEAD)"
+
+          printf '%s\n' "$COMMIT" \
+            > "$STAGE_DIR/SOURCE_COMMIT.txt"
+
+          # Generate SHA256 manifest.
+
+          (
+            cd "$STAGE_DIR"
+
+            find . -type f ! -name 'SHA256SUMS' \
+              | LC_ALL=C sort \
+              | while IFS= read -r file; do
+                  shasum -a 256 "$file"
+                done
+
+          ) > "$STAGE_DIR/SHA256SUMS"
+
+          # Verify source manifest.
+
+          (
+            cd "$STAGE_DIR"
+
+            shasum -a 256 -c SHA256SUMS
+
+          ) > "$REPORT_DIR/SOURCE_MANIFEST_VERIFICATION.txt"
+
+
+      # --------------------------------------------------------
+      # 6. CREATE AND VERIFY ZIP
+      # --------------------------------------------------------
+
+      - name: Create and verify ZIP archive
+        script: |
+          set -euo pipefail
+
+          ARTIFACT_DIR="$CM_BUILD_DIR/artifacts"
+
+          STAGE_DIR="$ARTIFACT_DIR/AXFreefallA4-package"
+
+          ZIP_PATH="$ARTIFACT_DIR/AXFreefallA4.zip"
+
+          REPORT_DIR="$ARTIFACT_DIR/AXFreefallA4-reports"
+
+          cd "$ARTIFACT_DIR"
+
+          zip -qr "$ZIP_PATH" "AXFreefallA4-package"
+
+          # Structural ZIP verification.
+
+          unzip -tq "$ZIP_PATH" \
+            > "$REPORT_DIR/ZIP_INTEGRITY_TEST.txt"
+
+          # Extract archive into temporary directory.
+
+          VERIFY_DIR="$(mktemp -d)"
+
+          trap 'rm -rf "$VERIFY_DIR"' EXIT
+
+          unzip -q "$ZIP_PATH" -d "$VERIFY_DIR"
+
+          # Verify extracted files against SHA256 manifest.
+
+          (
+            cd "$VERIFY_DIR/AXFreefallA4-package"
+
+            shasum -a 256 -c SHA256SUMS
+
+          ) > "$REPORT_DIR/EXTRACTED_MANIFEST_VERIFICATION.txt"
+
+          # Generate archive SHA256.
+
+          shasum -a 256 "$ZIP_PATH" \
+            > "$ZIP_PATH.sha256"
+
+          {
+            echo "ZIP verification: PASS"
+
+            echo "Source manifest verification: PASS"
+
+            echo "Extracted archive manifest verification: PASS"
+
+            echo "ZIP structural integrity: PASS"
+
+            echo
+
+            echo "Archive SHA256:"
+
+            shasum -a 256 "$ZIP_PATH"
+
+          } > "$REPORT_DIR/ZIP_VERIFICATION.txt"
+
+
+      # --------------------------------------------------------
+      # 7. FINAL CI REPORT
+      # --------------------------------------------------------
+
+      - name: Generate CI release status
+        script: |
+          set -euo pipefail
+
+          REPORT_DIR="$CM_BUILD_DIR/artifacts/AXFreefallA4-reports"
+
+          COMMIT="$(cat "$REPORT_DIR/SOURCE_COMMIT.txt")"
+
+          TEST_COUNT="$(cat "$REPORT_DIR/ACTUAL_TEST_COUNT.txt")"
+
+          WARNING_COUNT="$(
+            cat "$REPORT_DIR/STRICT_CONCURRENCY_WARNING_COUNT.txt"
+          )"
+
+          STRICT_STATUS="$(
+            cat "$REPORT_DIR/STRICT_CONCURRENCY_EXIT_CODE.txt"
+          )"
+
+          ZIP_HASH="$(
+            awk '{print $1}' \
+              "$CM_BUILD_DIR/artifacts/AXFreefallA4.zip.sha256"
+          )"
+
+          {
+            echo "# AXFreefallA4 CI release status"
+
+            echo
+
+            echo "- Source commit: \`$COMMIT\`"
+
+            echo "- Swift build: PASS"
+
+            echo "- XCTest: PASS ($TEST_COUNT tests)"
+
+            echo "- Strict concurrency diagnostic: exit $STRICT_STATUS"
+
+            echo "- Strict concurrency warnings: $WARNING_COUNT"
+
+            echo "- Source SHA256 manifest: PASS"
+
+            echo "- ZIP structural integrity: PASS"
+
+            echo "- Extracted archive manifest: PASS"
+
+            echo "- ZIP SHA256: \`$ZIP_HASH\`"
+
+            echo
+
+            echo "## Interpretation boundary"
+
+            echo
+
+            echo "This report verifies the source revision, CI build, test execution and archive integrity."
+
+            echo "It does not establish runtime behavior of the original Freefall application."
+
+            echo "Previously recorded unresolved A4 findings remain unresolved."
+
+            echo "Strict concurrency diagnostics must be interpreted together with the warning count and full compiler log."
+
+          } > "$REPORT_DIR/CI_RELEASE_STATUS.md"
+
+
+    # ----------------------------------------------------------
+    # ARTIFACTS
+    # ----------------------------------------------------------
+
+    artifacts:
+
+      # Complete research package.
+      - artifacts/AXFreefallA4.zip
+
+      # Archive checksum.
+      - artifacts/AXFreefallA4.zip.sha256
+
+      # CI evidence and diagnostic reports.
+      - artifacts/AXFreefallA4-reports/**
