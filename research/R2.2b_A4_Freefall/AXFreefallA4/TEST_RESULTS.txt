@@ -1,0 +1,28 @@
+AXFreefallA4 — A4 Integration Test Results
+
+STATUS: NOT EXECUTED
+
+The test suite is present in Tests/AXFreefallA4Tests/.
+It has not been executed in the environment where this
+package was assembled.
+
+Expected command:
+    swift test
+
+Expected test count: 48
+Expected suites:
+  - Path1Tests (3)
+  - Path2Tests (2)
+  - Path3Tests (21)
+  - Path4Tests (2)
+  - Path5Tests (4)
+  - PolicyTests (4)
+  - EvidenceTests (5)
+  - ElementContextNameTests (7)
+
+No passing count is claimed.
+No compile success is claimed.
+No equivalence to Freefall runtime behavior is claimed.
+
+After running swift test, replace this file with the actual
+command output and exit code.
