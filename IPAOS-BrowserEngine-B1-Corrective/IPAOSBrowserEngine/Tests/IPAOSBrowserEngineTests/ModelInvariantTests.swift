@@ -16,6 +16,13 @@ final class ModelInvariantTests: XCTestCase {
         let text = String(decoding: try JSONEncoder().encode(s), as: UTF8.self).replacingOccurrences(of: old, with: new)
         return try JSONDecoder().decode(BrowserSnapshot.self, from: Data(text.utf8))
     }
+    func roundTripWithURL(_ s: BrowserSnapshot, _ url: String) throws -> BrowserSnapshot {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: Any])
+        _ = try XCTUnwrap(object["url"] as? String)
+        object["url"] = url
+        let data = try JSONSerialization.data(withJSONObject: object)
+        return try JSONDecoder().decode(BrowserSnapshot.self, from: data)
+    }
 
     func testSnapshotRoundTrip() throws {
         let s = try snap([el("n1"), el("n2")])
@@ -80,7 +87,7 @@ final class ModelInvariantTests: XCTestCase {
             XCTAssertEqual($0 as? BrowserSnapshotError, .emptyNonce)
         }
         let s = try snap([el()])
-        XCTAssertThrowsError(try roundTripWithReplace(s, "https://e.com", "javascript:alert(1)"))
+        XCTAssertThrowsError(try roundTripWithURL(s, "javascript:alert(1)"))
         XCTAssertThrowsError(try roundTripWithReplace(s, "\"documentNonce\":\"n\"", "\"documentNonce\":\"\""))
     }
 
