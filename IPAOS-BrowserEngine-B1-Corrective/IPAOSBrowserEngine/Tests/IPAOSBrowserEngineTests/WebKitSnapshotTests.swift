@@ -214,7 +214,7 @@ final class WebKitSnapshotTests: XCTestCase {
     }
 
     func testLoadTimeoutFailsAndNextLoadSucceeds() async throws {
-        let a = try adapter(loadTimeout: .milliseconds(100))
+        let a = try adapter(loadTimeout: .seconds(15))
         a.testSuppressFinish = true                                  // имитация пропавшего didFinish
         do { try await a.loadHTMLString("<p>1</p>"); XCTFail("ожидалась ошибка") }
         catch { XCTAssertEqual(error as? BrowserAdapterError, .navigationTimedOut) }

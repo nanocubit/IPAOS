@@ -198,7 +198,7 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     /// Отложенная отмена действует только на ту загрузку, для которой создана.
     private func cancelLoad(id: UUID, error: Error) {
         guard pendingLoad?.id == id else { return }
-        webView.stopLoading()
+        if webView.isLoading { webView.stopLoading() }
         finishLoad(id: id, .failure(error))
     }
 
