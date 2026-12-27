@@ -18,3 +18,26 @@
 
 Новые тесты Linux: формат nonce (payload и модель), лимит размера и длины URL, диапазоны счётчиков, отбрасывание элементов по rect/role/inputType.
 Изменённое поведение: невалидный `id` элемента в payload теперь отбрасывает элемент (с учётом в `elementsDroppedOnDecode`), а не падает весь снимок.
+
+# R1–R2: BrowserSession и lifecycle навигации
+
+## R1 — Shared BrowserSession
+
+| Компонент | Изменение | Статус |
+|---|---|---|
+| `BrowserSession` | Создаёт и удерживает один `WKWebsiteDataStore` и привязку `taskID` для сессии | Реализовано |
+| `WKBrowserAdapter(session:)` | Получает хранилище через dependency injection от сессии | Реализовано |
+| Compatibility initializer | Создаёт отдельную сессию и сохраняет обратную совместимость | Реализовано |
+| Ownership tests | Проверяют shared data store, раздельные сессии и PersonalProfileGrant | Реализовано |
+
+## R2 — Navigation Replacement & Adapter Lifecycle
+
+| Компонент | Изменение | Статус |
+|---|---|---|
+| Новая навигация | Вытесняет предыдущую загрузку с `navigationSuperseded` | Реализовано |
+| `cancelNavigation()` | Завершает текущую загрузку и оставляет адаптер пригодным для следующей навигации | Реализовано |
+| `close()` | Идемпотентно завершает pending load, останавливает загрузку, отвязывает делегаты и очищает контекст документа | Реализовано |
+| WebKit callbacks | UUID-защита гарантирует, что запоздалая отмена старой загрузки не затрагивает новую | Сохранено |
+| Lifecycle tests | Покрывают replacement, отмену, повторный close, операции после close и close во время загрузки | Реализовано |
+
+Проверка: Codemagic build [6b3195002ec2fb6a1d46399e](https://codemagic.io/app/6b2ea4d07ada8f607f74f0a4/build/6b3195002ec2fb6a1d46399e) прошёл зелёным на macOS и iOS Simulator.

@@ -3,13 +3,13 @@
 Swift Package: модели идентичности, снимок DOM, ссылки на элементы, валидатор и адаптер WKWebView.
 Версия 0.2 = v0.1 + исправления по source-level аудиту (см. CHANGES.md). B1 прошёл сборки и тесты на macOS и iOS Simulator; ниже приведены логи Codemagic. Это подтверждает только перечисленные проверки, не является гарантией production-безопасности.
 
-> **Важно:** результаты ниже относятся к проверенному историческому revision/tag `browser-engine-b1-v0.2.1-green`. Текущие незавершённые изменения интеграции `BrowserSession`, режимов навигации и моделей приложения ещё не собирались и не запускались; зелёный статус к ним не относится.
+> **Важно:** историческая область `browser-engine-b1-v0.2.1-green` сохранена отдельно; R1/R2 зафиксированы последующими зелёными прогоном [6b319500](https://codemagic.io/app/6b2ea4d07ada8f607f74f0a4/build/6b3195002ec2fb6a1d46399e).
 
-## Текущие изменения интеграции — не проверены
+## Текущие изменения интеграции
 
 `BrowserSession` создаёт и удерживает `WKWebsiteDataStore` один раз, а также хранит привязанный `taskID` для повторной проверки `PersonalProfileGrant`. Вкладки одной сессии должны создаваться через `WKBrowserAdapter(session:)`; compatibility initializer с `configuration:` создаёт отдельную сессию и подходит только для самостоятельной вкладки. Новая навигация вытесняет предыдущую с ошибкой `navigationSuperseded`; `cancelNavigation()` явно отменяет загрузку. Навигация `.user` ожидает `didCommit`, а `.agent` — `didFinish` или timeout. `close()` идемпотентно завершает ожидающую операцию, останавливает загрузку и отвязывает делегаты, не удаляя данные сессии.
 
-Эти изменения требуют новой проверки на macOS и iOS Simulator. Тесты идентичности хранилища не заменяют проверку фактического обмена cookies в WebKit.
+R1 (shared `WKWebsiteDataStore`) и R2 (navigation replacement и adapter lifecycle) прошли сборку и тесты на macOS и iOS Simulator в указанном ниже прогоне R2. Тесты идентичности хранилища не заменяют отдельную проверку фактического обмена cookies в WebKit.
 
 Тесты приложения и резолвера запускаются из корня репозитория общей схемой `iPAOS`:
 
@@ -23,6 +23,7 @@ xcodebuild test -project iPAOS.xcodeproj -scheme iPAOS -destination 'platform=iO
 |---|---|
 | macOS `swift build` и `swift test` | Зелёные — [Codemagic browser-engine-b1](https://codemagic.io/app/6b2ea4d07ada8f607f74f0a4/build/6b31766a2ec2fb6a1d462a1e) |
 | Сборка и тесты iOS Simulator | Зелёные — [Codemagic browser-engine-b1](https://codemagic.io/app/6b2ea4d07ada8f607f74f0a4/build/6b31766a2ec2fb6a1d462a1e) |
+| R1/R2: shared session + navigation replacement + lifecycle | Зелёные — [Codemagic browser-engine-b1](https://codemagic.io/app/6b2ea4d07ada8f607f74f0a4/build/6b3195002ec2fb6a1d46399e) |
 | Мутации `BrowserReferenceValidator` | Baseline 21/21; 14/15 мутантов убиты ожидаемыми тестами; единственный ожидаемый выживший — `duplicate check removed`. Неожиданных выживших, недействительных мутантов и убийств не тем тестом нет — [Codemagic browser-engine-mutation](https://codemagic.io/app/6b2ea4d07ada8f607f74f0a4/build/6b3174292ec2fb6a1d4628f6) |
 | Физический iPhone | NOT TESTED |
 | Исполнитель действий (click/type/submit) | Не реализован (B2); `executeDOMAction` = unsupported |
