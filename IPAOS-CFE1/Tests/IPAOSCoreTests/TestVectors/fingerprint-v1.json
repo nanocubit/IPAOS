@@ -1,0 +1,1217 @@
+{
+ "cfe": "CFE-1",
+ "equal_pairs": [
+  [
+   "V03-nfc-composed",
+   "V04-nfc-decomposed"
+  ],
+  [
+   "V07-key-order-a",
+   "V08-key-order-b"
+  ],
+  [
+   "V09-negative-zero",
+   "V10-positive-zero"
+  ],
+  [
+   "V16-att-unordered-AB",
+   "V17-att-unordered-BA"
+  ],
+  [
+   "V25-singleton-ohm",
+   "V26-ohm-nfc-form"
+  ],
+  [
+   "V27-singleton-angstrom",
+   "V28-angstrom-nfc-form"
+  ],
+  [
+   "V29-combining-reorder-in",
+   "V30-combining-reorder-out"
+  ],
+  [
+   "V31-hangul-jamo",
+   "V32-hangul-syllable"
+  ],
+  [
+   "V34-key-nfc-equivalence",
+   "V35-key-nfd-equivalence"
+  ]
+ ],
+ "distinct_pairs": [
+  [
+   "V05-type-distinct-string",
+   "V06-type-distinct-int"
+  ],
+  [
+   "V12-empty-string-vs-empty-array",
+   "V13-empty-array"
+  ],
+  [
+   "V14-strings-order-1",
+   "V15-strings-order-2"
+  ],
+  [
+   "V18-att-ordered-AB",
+   "V19-att-ordered-BA"
+  ],
+  [
+   "V21-url-entity-distinct-url",
+   "V22-url-entity-distinct-entity"
+  ],
+  [
+   "V01-empty",
+   "V20-command-type-differs"
+  ]
+ ],
+ "vectors": [
+  {
+   "vector_id": "V01-empty",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "434645000101000000000000000000",
+   "expected_sha256": "9e5ea61cdd216e3e1c123bade4cb63326187f4473c808c7a5d99b3f2f3d0fe5e",
+   "input": {
+    "params": [],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V02-string",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "434645000101000000010000000171010000000568656c6c6f0000000000",
+   "expected_sha256": "83dfd54e25c09b8793878dcd5d2e187729d000e99ef4fa19f4a4b1de6a4993b2",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "hello"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V03-nfc-composed",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000005636166c3a90000000000",
+   "expected_sha256": "4505889bb3941ca06b118bbb59e16db0f6a9ce8c13e8182f733c7a33c2b8d393",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "caf\u00e9"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V04-nfc-decomposed",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000005636166c3a90000000000",
+   "expected_sha256": "4505889bb3941ca06b118bbb59e16db0f6a9ce8c13e8182f733c7a33c2b8d393",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "cafe\u0301"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V05-type-distinct-string",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001780100000001310000000000",
+   "expected_sha256": "3d9f07426cd21cca2b90fdd79f73f8ce2f1d1d91bd36d50014976818f220ad29",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "string",
+      "v": "1"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V06-type-distinct-int",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001780200000000000000010000000000",
+   "expected_sha256": "277704812c0ddcb124ad72ad02bb0c8fda767f53e203a8d38dc1ff939dac2376",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "integer",
+      "v": "1"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V07-key-order-a",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "43464500010100000002000000016102000000000000000100000001620200000000000000020000000000",
+   "expected_sha256": "cc850bd73353c88347f247004daee46cb97d6f5598e060d7877bf4c4afac281a",
+   "input": {
+    "params": [
+     {
+      "k": "a",
+      "t": "integer",
+      "v": "1"
+     },
+     {
+      "k": "b",
+      "t": "integer",
+      "v": "2"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V08-key-order-b",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "43464500010100000002000000016102000000000000000100000001620200000000000000020000000000",
+   "expected_sha256": "cc850bd73353c88347f247004daee46cb97d6f5598e060d7877bf4c4afac281a",
+   "input": {
+    "params": [
+     {
+      "k": "b",
+      "t": "integer",
+      "v": "2"
+     },
+     {
+      "k": "a",
+      "t": "integer",
+      "v": "1"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V09-negative-zero",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001640300000000000000000000000000",
+   "expected_sha256": "255597aeef1c9557ae1b8bdd0fcbf6e6b642c69e519462b6cf5c0fa37dbed460",
+   "input": {
+    "params": [
+     {
+      "k": "d",
+      "t": "decimal",
+      "v": "8000000000000000"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V10-positive-zero",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001640300000000000000000000000000",
+   "expected_sha256": "255597aeef1c9557ae1b8bdd0fcbf6e6b642c69e519462b6cf5c0fa37dbed460",
+   "input": {
+    "params": [
+     {
+      "k": "d",
+      "t": "decimal",
+      "v": "0000000000000000"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V11-int-bounds",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "43464500010100000002000000036d6178027fffffffffffffff000000036d696e0280000000000000000000000000",
+   "expected_sha256": "5587d7b7b4b78e3ec17fb104fd9d1ef3c36aecaa54c94fbfd5bb22d8155f30df",
+   "input": {
+    "params": [
+     {
+      "k": "min",
+      "t": "integer",
+      "v": "-9223372036854775808"
+     },
+     {
+      "k": "max",
+      "t": "integer",
+      "v": "9223372036854775807"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V12-empty-string-vs-empty-array",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "43464500010100000001000000017801000000000000000000",
+   "expected_sha256": "9b51f4de6ba6defd4c46264d4a4c9af55ac92630d553971196322b068678a5d1",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "string",
+      "v": ""
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V13-empty-array",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "43464500010100000001000000017807000000000000000000",
+   "expected_sha256": "d628b44d5125969858d8952da6070952c241ce1c0627160e476b510babaf7104",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "strings",
+      "v": []
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V14-strings-order-1",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001780700000002000000016100000001620000000000",
+   "expected_sha256": "5c4c782d9a1bbe3508474cf81aca4eead61c7f8f4922d91d317c9adbfb850c20",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "strings",
+      "v": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V15-strings-order-2",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001780700000002000000016200000001610000000000",
+   "expected_sha256": "91992fc6add9e3797e795c2dee81d261ca3079a3f15ec72f70b31fc650b57ef1",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "strings",
+      "v": [
+       "b",
+       "a"
+      ]
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V16-att-unordered-AB",
+   "fingerprint_version": 1,
+   "command_type": "importAttachment",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001040000000000000000020000000000000000000000000000000100000000000000000000000000000002",
+   "expected_sha256": "53e337131e27aaca29792e4d5c0d87269d70f91b342a689526ab815896e9d450",
+   "input": {
+    "params": [],
+    "attachments": [
+     "00000000-0000-0000-0000-000000000001",
+     "00000000-0000-0000-0000-000000000002"
+    ]
+   }
+  },
+  {
+   "vector_id": "V17-att-unordered-BA",
+   "fingerprint_version": 1,
+   "command_type": "importAttachment",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001040000000000000000020000000000000000000000000000000100000000000000000000000000000002",
+   "expected_sha256": "53e337131e27aaca29792e4d5c0d87269d70f91b342a689526ab815896e9d450",
+   "input": {
+    "params": [],
+    "attachments": [
+     "00000000-0000-0000-0000-000000000002",
+     "00000000-0000-0000-0000-000000000001"
+    ]
+   }
+  },
+  {
+   "vector_id": "V18-att-ordered-AB",
+   "fingerprint_version": 1,
+   "command_type": "importAttachment",
+   "attachment_order": "ordered",
+   "canonical_bytes_hex": "4346450001040000000001000000020000000000000000000000000000000100000000000000000000000000000002",
+   "expected_sha256": "e26c6d53e77c1783d8c79ebce9907ece78d8d9ca6c71d09caaee0a86f9820724",
+   "input": {
+    "params": [],
+    "attachments": [
+     "00000000-0000-0000-0000-000000000001",
+     "00000000-0000-0000-0000-000000000002"
+    ]
+   }
+  },
+  {
+   "vector_id": "V19-att-ordered-BA",
+   "fingerprint_version": 1,
+   "command_type": "importAttachment",
+   "attachment_order": "ordered",
+   "canonical_bytes_hex": "4346450001040000000001000000020000000000000000000000000000000200000000000000000000000000000001",
+   "expected_sha256": "d8413e10d479d61efd681aab226f5d84210ba128b3b6c29e1e0bd10c674b9b6b",
+   "input": {
+    "params": [],
+    "attachments": [
+     "00000000-0000-0000-0000-000000000002",
+     "00000000-0000-0000-0000-000000000001"
+    ]
+   }
+  },
+  {
+   "vector_id": "V20-command-type-differs",
+   "fingerprint_version": 1,
+   "command_type": "showTaskStatus",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "434645000102000000000000000000",
+   "expected_sha256": "a326397c52400cd12bf87a3faf7e8db622616a9812778ae336f1ff715827a5bb",
+   "input": {
+    "params": [],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V21-url-entity-distinct-url",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "434645000101000000010000000178060000001568747470733a2f2f6578616d706c652e636f6d2f610000000000",
+   "expected_sha256": "031041f582e5c067bd12597c33802669c67bc36fa7f33ae43594950295102e2d",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "url",
+      "v": "https://example.com/a"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V22-url-entity-distinct-entity",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "434645000101000000010000000178090000001568747470733a2f2f6578616d706c652e636f6d2f610000000000",
+   "expected_sha256": "ced0dc9e7f67b98da733318e60fcd8cb50dca1f5dcf0499c8d090164428d8f38",
+   "input": {
+    "params": [
+     {
+      "k": "x",
+      "t": "entityID",
+      "v": "https://example.com/a"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V23-bool",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "43464500010100000001000000016604010000000000",
+   "expected_sha256": "c60ea0f5287893160567ec6fceb3e1e3c58c886f611536f1f52adc3d1fb9901e",
+   "input": {
+    "params": [
+     {
+      "k": "f",
+      "t": "boolean",
+      "v": "true"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V24-date-ms",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "43464500010100000001000000017405000001a2b6f577b00000000000",
+   "expected_sha256": "a3f023d43a83ef0526fdd4724dc76b528c3dd79c0652b0d52ff6382159c380f2",
+   "input": {
+    "params": [
+     {
+      "k": "t",
+      "t": "date",
+      "v": "1798365870000"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V25-singleton-ohm",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000002cea90000000000",
+   "expected_sha256": "d51e1b4b5e7ebfb22a6704c9da0dd1068d666a8b6821c66763713db0d2440e41",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "\u2126"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V26-ohm-nfc-form",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000002cea90000000000",
+   "expected_sha256": "d51e1b4b5e7ebfb22a6704c9da0dd1068d666a8b6821c66763713db0d2440e41",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "\u03a9"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V27-singleton-angstrom",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000002c3850000000000",
+   "expected_sha256": "3d61c443f85d33e05784852bee1c6081360c7cfeca50593c16e63d402fe45cc4",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "\u212b"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V28-angstrom-nfc-form",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000002c3850000000000",
+   "expected_sha256": "3d61c443f85d33e05784852bee1c6081360c7cfeca50593c16e63d402fe45cc4",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "\u00c5"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V29-combining-reorder-in",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "434645000101000000010000000171010000000571cca3cc870000000000",
+   "expected_sha256": "a40b1bc7b8ce6f6a498ac1fad7e4a782dd03f06ddbe1f4ab676ed987e79b894f",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "q\u0307\u0323"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V30-combining-reorder-out",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "434645000101000000010000000171010000000571cca3cc870000000000",
+   "expected_sha256": "a40b1bc7b8ce6f6a498ac1fad7e4a782dd03f06ddbe1f4ab676ed987e79b894f",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "q\u0323\u0307"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V31-hangul-jamo",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000003eab0800000000000",
+   "expected_sha256": "ba8028018388a12577d2c7c257c8740bebbdd3e2ced29076784a66d9b2f8f883",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "\u1100\u1161"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V32-hangul-syllable",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000003eab0800000000000",
+   "expected_sha256": "ba8028018388a12577d2c7c257c8740bebbdd3e2ced29076784a66d9b2f8f883",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "\uac00"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V33-composition-exclusion",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000001710100000006e0a495e0a4bc0000000000",
+   "expected_sha256": "6505786d9b826bed23577057f130dbe655276287079f041339d13fcc2a807ee9",
+   "input": {
+    "params": [
+     {
+      "k": "q",
+      "t": "string",
+      "v": "\u0958"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V34-key-nfc-equivalence",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000005636166c3a90200000000000000010000000000",
+   "expected_sha256": "db10ea9f8d1dda9f3bb99b6e07645ce436c7c31e7953d2d9f58799a3d27e09f5",
+   "input": {
+    "params": [
+     {
+      "k": "caf\u00e9",
+      "t": "integer",
+      "v": "1"
+     }
+    ],
+    "attachments": []
+   }
+  },
+  {
+   "vector_id": "V35-key-nfd-equivalence",
+   "fingerprint_version": 1,
+   "command_type": "research",
+   "attachment_order": "unordered",
+   "canonical_bytes_hex": "4346450001010000000100000005636166c3a90200000000000000010000000000",
+   "expected_sha256": "db10ea9f8d1dda9f3bb99b6e07645ce436c7c31e7953d2d9f58799a3d27e09f5",
+   "input": {
+    "params": [
+     {
+      "k": "cafe\u0301",
+      "t": "integer",
+      "v": "1"
+     }
+    ],
+    "attachments": []
+   }
+  }
+ ],
+ "date_conversion_vectors": [
+  {
+   "input_bits_hex": "3f40624dd2f1a9fc",
+   "input_repr": "0.0005",
+   "expected": "0"
+  },
+  {
+   "input_bits_hex": "3f589374bc6a7efa",
+   "input_repr": "0.0015",
+   "expected": "2"
+  },
+  {
+   "input_bits_hex": "3f647ae147ae147b",
+   "input_repr": "0.0025",
+   "expected": "2"
+  },
+  {
+   "input_bits_hex": "bf40624dd2f1a9fc",
+   "input_repr": "-0.0005",
+   "expected": "0"
+  },
+  {
+   "input_bits_hex": "41dacc38ab87e76d",
+   "input_repr": "1798365870.1235",
+   "expected": "1798365870124"
+  },
+  {
+   "input_bits_hex": "41dacc38ab800831",
+   "input_repr": "1798365870.0005",
+   "expected": "1798365870000"
+  },
+  {
+   "input_bits_hex": "0000000000000000",
+   "input_repr": "0.0",
+   "expected": "0"
+  },
+  {
+   "input_bits_hex": "8000000000000000",
+   "input_repr": "-0.0",
+   "expected": "0"
+  },
+  {
+   "input_bits_hex": "7ff8000000000000",
+   "input_repr": "nan",
+   "expected": "REJECT"
+  },
+  {
+   "input_bits_hex": "7ff0000000000000",
+   "input_repr": "inf",
+   "expected": "REJECT"
+  },
+  {
+   "input_bits_hex": "fff0000000000000",
+   "input_repr": "-inf",
+   "expected": "REJECT"
+  },
+  {
+   "input_bits_hex": "434085267e34a000",
+   "input_repr": "9300000000000000.0",
+   "expected": "REJECT"
+  },
+  {
+   "input_bits_hex": "c34085267e34a000",
+   "input_repr": "-9300000000000000.0",
+   "expected": "REJECT"
+  },
+  {
+   "input_bits_hex": "7fefffffffffffff",
+   "input_repr": "1.7976931348623157e+308",
+   "expected": "REJECT"
+  },
+  {
+   "input_bits_hex": "ffefffffffffffff",
+   "input_repr": "-1.7976931348623157e+308",
+   "expected": "REJECT"
+  },
+  {
+   "input_bits_hex": "3FF8000000000000",
+   "input_repr": "1.5 (uppercase hex)",
+   "expected": "1500"
+  },
+  {
+   "input_bits_hex": "3ff",
+   "input_repr": "invalid hex: short",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": "0x3ff0000000000000",
+   "input_repr": "invalid hex: 0x-prefix",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": "3ff000000000000g",
+   "input_repr": "invalid hex: nonhex",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": "3ff0 00000000000",
+   "input_repr": "invalid hex: inner-space",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": " 3ff000000000000",
+   "input_repr": "invalid hex: leading-space",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": "+3ff000000000000",
+   "input_repr": "invalid hex: plus-sign",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": "3ff00000000000000",
+   "input_repr": "invalid hex: 17-chars",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": "",
+   "input_repr": "invalid hex: empty",
+   "expected": "INVALID_HEX"
+  },
+  {
+   "input_bits_hex": "\uff13ff0000000000000",
+   "input_repr": "invalid hex: fullwidth-digit",
+   "expected": "INVALID_HEX"
+  }
+ ],
+ "unicode_baseline": "15.0.0",
+ "invalid_inputs": [
+  {
+   "id": "X01-dup-nfc-keys",
+   "params": [
+    {
+     "k": "caf\u00e9",
+     "t": "integer",
+     "v": "1"
+    },
+    {
+     "k": "cafe\u0301",
+     "t": "integer",
+     "v": "2"
+    }
+   ],
+   "expected": "duplicateKeyAfterNFC"
+  },
+  {
+   "id": "X02-int-above-max",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "9223372036854775808"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X03-int-below-min",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "-9223372036854775809"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X04-int-fraction",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "1.5"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X05-int-exponent",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "1e3"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X06-decimal-nan",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "7ff8000000000000"
+    }
+   ],
+   "expected": "nonFiniteDecimal"
+  },
+  {
+   "id": "X07-decimal-inf",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "7ff0000000000000"
+    }
+   ],
+   "expected": "nonFiniteDecimal"
+  },
+  {
+   "id": "X08-decimal-neg-inf",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "fff0000000000000"
+    }
+   ],
+   "expected": "nonFiniteDecimal"
+  },
+  {
+   "id": "X09-int-arabic-indic-digits",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "\u0661\u0662\u0663"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X10-int-plus-sign",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "+1"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X11-int-empty",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": ""
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X12-int-minus-only",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "-"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X13-int-leading-zero",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "007"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X14-int-minus-zero",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "-0"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X15-int-leading-space",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": " 1"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X16-int-trailing-space",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "1 "
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X17-int-twenty-digits",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "10000000000000000000"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X18-int-fullwidth-digit",
+   "params": [
+    {
+     "k": "x",
+     "t": "integer",
+     "v": "\uff11"
+    }
+   ],
+   "expected": "invalidInteger"
+  },
+  {
+   "id": "X19-bool-one",
+   "params": [
+    {
+     "k": "x",
+     "t": "boolean",
+     "v": "1"
+    }
+   ],
+   "expected": "invalidBoolean"
+  },
+  {
+   "id": "X20-bool-TRUE",
+   "params": [
+    {
+     "k": "x",
+     "t": "boolean",
+     "v": "TRUE"
+    }
+   ],
+   "expected": "invalidBoolean"
+  },
+  {
+   "id": "X21-bool-yes",
+   "params": [
+    {
+     "k": "x",
+     "t": "boolean",
+     "v": "yes"
+    }
+   ],
+   "expected": "invalidBoolean"
+  },
+  {
+   "id": "X22-bool-empty",
+   "params": [
+    {
+     "k": "x",
+     "t": "boolean",
+     "v": ""
+    }
+   ],
+   "expected": "invalidBoolean"
+  },
+  {
+   "id": "X23-unknown-type",
+   "params": [
+    {
+     "k": "x",
+     "t": "bogus",
+     "v": "a"
+    }
+   ],
+   "expected": "invalidValueType"
+  },
+  {
+   "id": "X24-uuid-no-hyphens",
+   "params": [],
+   "expected": "invalidUUID",
+   "attachments": [
+    "00000000000000000000000000000001"
+   ]
+  },
+  {
+   "id": "X25-uuid-braces",
+   "params": [],
+   "expected": "invalidUUID",
+   "attachments": [
+    "{00000000-0000-0000-0000-000000000001}"
+   ]
+  },
+  {
+   "id": "X26-uuid-urn",
+   "params": [],
+   "expected": "invalidUUID",
+   "attachments": [
+    "urn:uuid:00000000-0000-0000-0000-000000000001"
+   ]
+  },
+  {
+   "id": "X27-uuid-short",
+   "params": [],
+   "expected": "invalidUUID",
+   "attachments": [
+    "00000000-0000-0000-0000-00000000001"
+   ]
+  },
+  {
+   "id": "X28-uuid-nonhex",
+   "params": [],
+   "expected": "invalidUUID",
+   "attachments": [
+    "0000000g-0000-0000-0000-000000000001"
+   ]
+  },
+  {
+   "id": "X29-decimal-hex-short",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "3ff"
+    }
+   ],
+   "expected": "invalidHex"
+  },
+  {
+   "id": "X30-decimal-hex-0x-prefix",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "0x3ff0000000000000"
+    }
+   ],
+   "expected": "invalidHex"
+  },
+  {
+   "id": "X31-decimal-hex-nonhex",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "3ff000000000000g"
+    }
+   ],
+   "expected": "invalidHex"
+  },
+  {
+   "id": "X32-decimal-hex-inner-space",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "3ff0 00000000000"
+    }
+   ],
+   "expected": "invalidHex"
+  },
+  {
+   "id": "X33-decimal-hex-plus-sign",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "+3ff000000000000"
+    }
+   ],
+   "expected": "invalidHex"
+  },
+  {
+   "id": "X34-decimal-hex-17-chars",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "3ff00000000000000"
+    }
+   ],
+   "expected": "invalidHex"
+  },
+  {
+   "id": "X35-decimal-hex-empty",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": ""
+    }
+   ],
+   "expected": "invalidHex"
+  },
+  {
+   "id": "X36-decimal-hex-fullwidth-digit",
+   "params": [
+    {
+     "k": "x",
+     "t": "decimal",
+     "v": "\uff13ff0000000000000"
+    }
+   ],
+   "expected": "invalidHex"
+  }
+ ],
+ "expected_counts": {
+  "vectors": 35,
+  "invalid_inputs": 36,
+  "date_conversion_vectors": 25
+ }
+}
