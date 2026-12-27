@@ -77,3 +77,8 @@ public struct ElementLocalID: RawRepresentable, Hashable, Codable, Sendable {
         }
     }
 }
+
+extension DocumentNonce {
+    /// Общий формат модели: 1–64 символа ASCII (буквы, цифры, '-', '_'). Страница выдаёт ровно 32 hex-символа (см. BrowserSnapshotPayload).
+    public static func isWellFormed(_ s: String) -> Bool { ElementLocalID.isWellFormed(s) }
+}

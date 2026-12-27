@@ -1,0 +1,20 @@
+# v0.1 → v0.2: соответствие замечаниям аудита
+
+Все изменения написаны в исходниках, ни одно не скомпилировано и не запущено.
+
+| ID | Замечание | Что сделано | Статус |
+|---|---|---|---|
+| AUDIT-01 | Ответ навигации не проверял grant | `usableOrFailPending()` в политике действия и политике ответа; отзыв завершает ожидающую загрузку ошибкой `grantInvalid` | Written, не проверено |
+| AUDIT-02 | `recoverByReloading` без механизма загрузки | Стал `async`, идёт через `privileged` и `performLoad` (ожидание, таймаут, ID, отмена); при неудаче остаётся `.processTerminated` | Written, не проверено |
+| AUDIT-03 | Пределы недоверенного JSON | Лимит размера 8 МиБ до декодирования; строгие проверки nonce, URL, счётчиков; элементы с недопустимыми role/rawRole/inputType/rect отбрасываются и считаются; те же пределы в JS (rawRole, inputType, href, title) | Written, не проверено |
+| AUDIT-04 | `loadTimeout` не ограничен | Диапазон 100 мс … 300 с, иначе `invalidLoadTimeout` | Written, не проверено |
+| AUDIT-05 | Redirect guard по `webView.url` | Понижен до страховки в комментарии и README; поведение редиректов остаётся Unresolved | Не закрыто |
+| AUDIT-06 | URL-политика не firewall | Документировано в README; фильтрация подресурсов не реализована | Документировано |
+| AUDIT-07 | `sensitiveOf` эвристика | Явное ограничение в комментарии скрипта и README; логика не менялась | Документировано |
+| AUDIT-08 | Nonce только на пустоту | Модель: 1–64 ASCII-символа (`invalidNonce`); payload страницы: ровно 32 символа `[0-9a-f]` | Written, не проверено |
+| AUDIT-09 | Нет теста отзыва grant во время загрузки | `testGrantRevokedDuringLoadFailsLoadAndLocksSession` | Написан, не запущен |
+| AUDIT-10 | Нет тестов таймаута и восстановления | `testLoadTimeoutFailsAndNextLoadSucceeds`, `testTerminationFailsPendingLoad`, `testSimulatedTerminationBlocksSnapshotAndRecoveryReloads`, `testLoadTimeoutRangeValidated` (имитация вызова делегата, не настоящая гибель процесса) | Написаны, не запущены |
+| Mutation | Слабый скрипт | baseline gate; число выполненных тестов равно числу объявленных; убийца должен быть ожидаемым тестом; сборочная ошибка не считается убийством; SHA-256 до и после | Написан, не запущен |
+
+Новые тесты Linux: формат nonce (payload и модель), лимит размера и длины URL, диапазоны счётчиков, отбрасывание элементов по rect/role/inputType.
+Изменённое поведение: невалидный `id` элемента в payload теперь отбрасывает элемент (с учётом в `elementsDroppedOnDecode`), а не падает весь снимок.

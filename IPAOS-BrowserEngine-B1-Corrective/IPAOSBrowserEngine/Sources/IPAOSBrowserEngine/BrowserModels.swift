@@ -129,7 +129,7 @@ public struct BrowserElementReference: Hashable, Codable, Sendable {
 }
 
 public enum BrowserSnapshotError: Error, Equatable, Sendable {
-    case duplicateElementID, elementNotInSnapshot, invalidElementID, invalidURL, emptyNonce
+    case duplicateElementID, elementNotInSnapshot, invalidElementID, invalidURL, emptyNonce, invalidNonce
 }
 
 public struct BrowserSnapshot: Codable, Sendable, Identifiable {
@@ -182,6 +182,7 @@ public struct BrowserSnapshot: Codable, Sendable, Identifiable {
 
     private static func requireValid(elements: [BrowserElement], url: URL, nonce: DocumentNonce) throws {
         guard !nonce.rawValue.isEmpty else { throw BrowserSnapshotError.emptyNonce }
+        guard DocumentNonce.isWellFormed(nonce.rawValue) else { throw BrowserSnapshotError.invalidNonce }
         guard BrowserURLPolicy.isAllowed(url) else { throw BrowserSnapshotError.invalidURL }
         var seen = Set<ElementLocalID>()
         for e in elements {
@@ -231,4 +232,5 @@ public enum BrowserAdapterError: Error, Equatable, Sendable {
     case snapshotScriptInstallFailed(String?)
     case invalidSnapshotPayload
     case staleTarget
+    case invalidLoadTimeout
 }

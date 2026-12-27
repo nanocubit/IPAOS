@@ -48,7 +48,7 @@ enum DOMSnapshotScript {
 
       function roleInfo(el) {
         const tag = el.tagName.toLowerCase();
-        const explicit = (el.getAttribute("role") || "").trim().toLowerCase().split(/\s+/)[0];
+        const explicit = (el.getAttribute("role") || "").trim().toLowerCase().split(/\s+/)[0].slice(0, 64);
         if (explicit) {
           return { role: (explicit === "presentation" || explicit === "none") ? "generic" : explicit, raw: explicit };
         }
@@ -181,6 +181,8 @@ enum DOMSnapshotScript {
         return { editable: target, inEditableRegion: region };
       }
 
+      // Эвристика по type и autocomplete. НЕ классификация персональных данных:
+      // произвольное текстовое поле с личными данными останется sensitive == false.
       function sensitiveOf(el) {
         const t = (el.getAttribute("type") || "").toLowerCase();
         const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
@@ -220,8 +222,8 @@ enum DOMSnapshotScript {
           rawRole: info.raw,
           name: nameOf(el, tag, info.role),
           text,
-          href: (typeof el.href === "string") ? el.href : null,
-          inputType: el.getAttribute("type"),
+          href: (typeof el.href === "string" && el.href.length <= 2048) ? el.href : null,
+          inputType: (el.getAttribute("type") || "").slice(0, 32) || null,
           availability: availabilityOf(el),
           visibleByStyle: visibleByStyle(el),
           editable: ed.editable,
@@ -244,7 +246,7 @@ enum DOMSnapshotScript {
         return JSON.stringify({
           documentNonce: NONCE,
           url: location.href,
-          title: document.title || "",
+          title: (document.title || "").slice(0, 500),
           elements,
           truncated: out.length > MAX_ELEMENTS || stats.scanTruncated,
           candidateCount: out.length,

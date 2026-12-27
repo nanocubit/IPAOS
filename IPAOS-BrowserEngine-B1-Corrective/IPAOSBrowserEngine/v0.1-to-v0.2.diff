@@ -1,0 +1,725 @@
+--- v0.1/CHANGES.md
++++ v0.2/CHANGES.md
+@@ -0,0 +1,20 @@
++# v0.1 → v0.2: соответствие замечаниям аудита
++
++Все изменения написаны в исходниках, ни одно не скомпилировано и не запущено.
++
++| ID | Замечание | Что сделано | Статус |
++|---|---|---|---|
++| AUDIT-01 | Ответ навигации не проверял grant | `usableOrFailPending()` в политике действия и политике ответа; отзыв завершает ожидающую загрузку ошибкой `grantInvalid` | Written, не проверено |
++| AUDIT-02 | `recoverByReloading` без механизма загрузки | Стал `async`, идёт через `privileged` и `performLoad` (ожидание, таймаут, ID, отмена); при неудаче остаётся `.processTerminated` | Written, не проверено |
++| AUDIT-03 | Пределы недоверенного JSON | Лимит размера 8 МиБ до декодирования; строгие проверки nonce, URL, счётчиков; элементы с недопустимыми role/rawRole/inputType/rect отбрасываются и считаются; те же пределы в JS (rawRole, inputType, href, title) | Written, не проверено |
++| AUDIT-04 | `loadTimeout` не ограничен | Диапазон 100 мс … 300 с, иначе `invalidLoadTimeout` | Written, не проверено |
++| AUDIT-05 | Redirect guard по `webView.url` | Понижен до страховки в комментарии и README; поведение редиректов остаётся Unresolved | Не закрыто |
++| AUDIT-06 | URL-политика не firewall | Документировано в README; фильтрация подресурсов не реализована | Документировано |
++| AUDIT-07 | `sensitiveOf` эвристика | Явное ограничение в комментарии скрипта и README; логика не менялась | Документировано |
++| AUDIT-08 | Nonce только на пустоту | Модель: 1–64 ASCII-символа (`invalidNonce`); payload страницы: ровно 32 символа `[0-9a-f]` | Written, не проверено |
++| AUDIT-09 | Нет теста отзыва grant во время загрузки | `testGrantRevokedDuringLoadFailsLoadAndLocksSession` | Написан, не запущен |
++| AUDIT-10 | Нет тестов таймаута и восстановления | `testLoadTimeoutFailsAndNextLoadSucceeds`, `testTerminationFailsPendingLoad`, `testSimulatedTerminationBlocksSnapshotAndRecoveryReloads`, `testLoadTimeoutRangeValidated` (имитация вызова делегата, не настоящая гибель процесса) | Написаны, не запущены |
++| Mutation | Слабый скрипт | baseline gate; число выполненных тестов равно числу объявленных; убийца должен быть ожидаемым тестом; сборочная ошибка не считается убийством; SHA-256 до и после | Написан, не запущен |
++
++Новые тесты Linux: формат nonce (payload и модель), лимит размера и длины URL, диапазоны счётчиков, отбрасывание элементов по rect/role/inputType.
++Изменённое поведение: невалидный `id` элемента в payload теперь отбрасывает элемент (с учётом в `elementsDroppedOnDecode`), а не падает весь снимок.
+--- v0.1/README.md
++++ v0.2/README.md
+@@ -1,7 +1,7 @@
+-# IPAOSBrowserEngine v0.1 — UNVERIFIED
++# IPAOSBrowserEngine v0.2 — UNVERIFIED
+ 
+ Swift Package: модели идентичности, снимок DOM, ссылки на элементы, валидатор и адаптер WKWebView.
+-Собрано из частей 1–4 переписки (дек. 2026). **Ничего не компилировалось и не запускалось.**
++Версия 0.2 = v0.1 + исправления по source-level аудиту (см. CHANGES.md). **Ничего не компилировалось и не запускалось.**
+ 
+ ## Статус
+ 
+@@ -10,49 +10,47 @@
+ | Модели, идентичность, инварианты снимка | Written, NOT COMPILED |
+ | Валидатор ссылок | Written, NOT COMPILED |
+ | Конфигурация сессии, Personal Profile Grant | Written, NOT COMPILED |
+-| Разбор JSON-контракта (Swift) | Written, NOT COMPILED |
++| Разбор JSON-контракта и пределы недоверенных данных | Written, NOT COMPILED |
+ | Скрипт снимка DOM | Written, NOT EXECUTED |
+ | WKBrowserAdapter | Written, NOT COMPILED под iOS SDK |
+ | Unit-тесты (Linux) | Written, NOT RUN |
+ | WebKit-тесты (iOS Simulator) | Written, NOT RUN |
+-| Проверка мутациями валидатора | Скрипт написан, NOT RUN |
++| Проверка мутациями валидатора | Скрипт написан (baseline gate, ожидаемые тесты, хэш), NOT RUN |
+ | Физический iPhone | NOT TESTED |
+-| Исполнитель действий (click/type/submit) | Не реализован (B2) |
+-
+-## Структура
+-
+-- `Package.swift` — iOS 17+, macOS 14+, StrictConcurrency.
+-- `Sources/IPAOSBrowserEngine/` — пакет (WebKit-код под `#if canImport(WebKit)`).
+-- `Tests/IPAOSBrowserEngineTests/` — тесты; `WebKitSnapshotTests` только при наличии WebKit.
+-- `Scripts/mutate_validator.py` — проверка мутациями валидатора (Linux/macOS).
+-- `SHA256SUMS` — хэши файлов пакета.
++| Исполнитель действий (click/type/submit) | Не реализован (B2), `executeDOMAction` = unsupported |
+ 
+ ## Запуск (по порядку)
+ 
+-1. `swift build` и `swift test` — первая компиляция; исправлять реальные ошибки, не маскируя.
+-2. `python3 Scripts/mutate_validator.py` — все мутанты кроме `duplicate check removed` должны быть убиты.
++1. `swift build` и `swift test`: первая компиляция; исправлять реальные ошибки, не маскируя.
++2. `python3 Scripts/mutate_validator.py`: baseline должен быть зелёным; все мутанты, кроме `duplicate check removed`, убиты ожидаемым тестом.
+ 3. `xcodebuild test -scheme IPAOSBrowserEngine -destination 'platform=iOS Simulator,name=<имя из xcrun simctl list devices>'`.
++4. Сверка `SHA256SUMS` с локальными файлами.
++
++## Границы гарантий (читать до интеграции)
++
++- **`BrowserURLPolicy` не сетевой firewall.** Он проверяет адреса навигации верхнего уровня (действие и ответ).
++  Подресурсы (изображения, скрипты, XHR/fetch, iframe-документы) этим пакетом не фильтруются.
++  Для их ограничения потребуется отдельный механизм (например, `WKContentRuleList`): не реализован, не проверен.
++- **`isSensitive` — эвристика** по `type` и `autocomplete`. Это не классификация персональных данных:
++  произвольное текстовое поле с личными данными останется `false`. Значения полей скрипт не читает вообще.
++- **Редиректы.** Колбэк `didReceiveServerRedirect...` лишь страховка: `webView.url` в нём может не отражать цель.
++  Границы — политика действия и политика ответа. Поведение на реальных цепочках редиректов не проверено.
++- **Отзыв grant** прекращает использование сессии и завершает ожидающую загрузку; данные хранилища не удаляются.
++- **Закрытые shadow roots, iframe, slot, `designMode`** не поддержаны; `limitations` сообщает об этом в каждом снимке.
++- **Тесты гибели процесса** используют имитацию вызова делегата, а не настоящее завершение Web Content Process.
+ 
+ ## Что проверить при первой компиляции
+ 
+-- Сигнатуры WebKit (по памяти): `callAsyncJavaScript(_:arguments:in:contentWorld:)`, асинхронные `decidePolicyFor`
+-  для действия и ответа, `WKUserScript(source:injectionTime:forMainFrameOnly:in:)`, `evaluateJavaScript(_:in:in:)`.
++- Сигнатуры WebKit (по памяти): `callAsyncJavaScript(_:arguments:in:contentWorld:)`, асинхронные `decidePolicyFor`,
++  `WKUserScript(source:injectionTime:forMainFrameOnly:in:)`, `evaluateJavaScript(_:in:in:)`.
+ - Неэскейпируемое замыкание `start` внутри `withTaskCancellationHandler` в `performLoad`.
+-- Изоляция `@MainActor` в замыканиях `privileged { ... }` и в `Task { ... }` таймаута.
+-- Самописный `init(from:)` у `BrowserSnapshot` без явного `encode(to:)`.
+-- Два инициализатора `BrowserElement` (метки `availability:` и `isEnabled:`).
++- Изоляция `@MainActor` в замыканиях `privileged { ... }`, в `Task` таймаута и в `recoverByReloading`.
++- Самописный `init(from:)` у `BrowserSnapshot`; два инициализатора `BrowserElement`.
+ - `navigationResponse.response.url` для `loadHTMLString`: если nil, политика ответа отменит загрузку.
+-
+-## Unresolved
+-
+-Поведение серверных редиректов; отмена навигации политикой (какой колбэк вызывается); всплывающие окна и OAuth;
+-привязка nonce в окне загрузки; восстановление после гибели Web Content Process; изоляция данных
+-между эфемерными сессиями и профилями; фоновое исполнение (`unverified`); содержимое iframe,
+-закрытые shadow roots, slot-распределение, `designMode`.
+ 
+ ## Принципы
+ 
+-- Содержимое страницы — недоверенные данные.
++- Содержимое страницы: недоверенные данные.
+ - Ссылка на элемент ограничена вкладкой, эпохой, nonce документа и снимком; `ValidatedTarget` не Codable.
+ - Swift-проверка не заменяет проверку на странице в том же JS-вызове, что и действие (B2).
+ - Профиль обязателен; личный профиль только с действующим grant на конкретную задачу.
+--- v0.1/Scripts/mutate_validator.py
++++ v0.2/Scripts/mutate_validator.py
+@@ -1,44 +1,82 @@
+-import subprocess, sys, pathlib
++"""Проверка мутациями для BrowserReferenceValidator.
++
++Гарантии скрипта:
++  1. baseline: без мутаций целевой набор зелёный, и выполнено ровно столько тестов, сколько объявлено в ValidatorTests.swift;
++  2. каждый мутант должен быть убит ожидаемым тестом (а не любым падением);
++  3. сборочная ошибка не считается «убитым» мутантом;
++  4. SHA-256 исходника до и после мутаций совпадает.
++Запускать из корня пакета: python3 Scripts/mutate_validator.py
++"""
++import hashlib, pathlib, re, subprocess, sys
+ 
+ SRC = pathlib.Path("Sources/IPAOSBrowserEngine/BrowserReferenceValidator.swift")
++TESTS = pathlib.Path("Tests/IPAOSBrowserEngineTests/ValidatorTests.swift")
++SUITE = "ValidatorTests"
++
++# (название, исходная строка, замена, тесты, из которых хотя бы один обязан упасть)
+ MUTANTS = [
+-    ("tab: reference check removed", "reference.tabID == context.tabID, ", ""),
+-    ("tab: snapshot check removed", ", snapshot.tabID == context.tabID", ""),
+-    ("epoch: reference check removed", "guard reference.documentEpoch == context.documentEpoch,", "guard true,"),
+-    ("epoch: snapshot check removed", "snapshot.documentEpoch == context.documentEpoch else", "true else"),
+-    ("nonce: reference check removed", "guard reference.documentNonce == context.documentNonce,", "guard true,"),
+-    ("nonce: snapshot check removed", "snapshot.documentNonce == context.documentNonce else", "true else"),
+-    ("snapshot id check removed", "guard reference.snapshotID == snapshot.id else", "guard true else"),
+-    ("future timestamp check removed", "guard age >= 0 else", "guard true else"),
+-    ("expiry check removed", "guard age <= maxSnapshotAge else", "guard true else"),
+-    ("age limit check removed", "guard maxSnapshotAge.isFinite, maxSnapshotAge >= 0 else", "guard true else"),
+-    ("duplicate check removed", "guard matches.count == 1 else", "guard true else"),
+-    ("visibility check removed", "if action.requiresVisible && !element.isVisibleByStyle", "if false && !element.isVisibleByStyle"),
+-    ("enabled check removed", "if action.requiresEnabled && !element.isEnabled", "if false && !element.isEnabled"),
+-    ("editable check removed", "if action.requiresEditable && !element.isEditable", "if false && !element.isEditable"),
+-    ("sensitive check removed", "if action == .type && element.isSensitive", "if false && element.isSensitive"),
++    ("tab: reference check removed", "reference.tabID == context.tabID, ", "", {"testWrongTabInReference"}),
++    ("tab: snapshot check removed", ", snapshot.tabID == context.tabID", "", {"testWrongTabInSnapshot"}),
++    ("epoch: reference check removed", "guard reference.documentEpoch == context.documentEpoch,", "guard true,", {"testEpochInReference"}),
++    ("epoch: snapshot check removed", "snapshot.documentEpoch == context.documentEpoch else", "true else", {"testEpochInSnapshot"}),
++    ("nonce: reference check removed", "guard reference.documentNonce == context.documentNonce,", "guard true,", {"testNonceInReference"}),
++    ("nonce: snapshot check removed", "snapshot.documentNonce == context.documentNonce else", "true else", {"testNonceInSnapshot"}),
++    ("snapshot id check removed", "guard reference.snapshotID == snapshot.id else", "guard true else", {"testDifferentSnapshotID"}),
++    ("future timestamp check removed", "guard age >= 0 else", "guard true else", {"testFutureSnapshotRejected"}),
++    ("expiry check removed", "guard age <= maxSnapshotAge else", "guard true else", {"testSnapshotAgeBoundary"}),
++    ("age limit check removed", "guard maxSnapshotAge.isFinite, maxSnapshotAge >= 0 else", "guard true else", {"testInvalidAgeLimitRejected"}),
++    ("duplicate check removed", "guard matches.count == 1 else", "guard true else", None),   # эквивалентный мутант
++    ("visibility check removed", "if action.requiresVisible && !element.isVisibleByStyle", "if false && !element.isVisibleByStyle", {"testInvisible"}),
++    ("enabled check removed", "if action.requiresEnabled && !element.isEnabled", "if false && !element.isEnabled", {"testEachAvailabilityFlagDisables"}),
++    ("editable check removed", "if action.requiresEditable && !element.isEditable", "if false && !element.isEditable", {"testNotEditableAndRegionIsNotATarget"}),
++    ("sensitive check removed", "if action == .type && element.isSensitive", "if false && element.isSensitive", {"testSensitiveBlockedForTypeOnly"}),
+ ]
+-# duplicateElementID недостижим через публичный API: BrowserSnapshot запрещает дубликаты.
+-# Эквивалентный мутант, выживание ожидаемо.
++# duplicateElementID недостижим через публичный API (BrowserSnapshot запрещает дубликаты): выживание ожидаемо.
+ EXPECTED_SURVIVORS = {"duplicate check removed"}
+ 
++
++def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
++
++def run_suite():
++    r = subprocess.run(["swift", "test", "--filter", SUITE], capture_output=True, text=True)
++    out = r.stdout + r.stderr
++    totals = re.findall(r"Executed (\d+) tests?, with (\d+) failures?", out)
++    executed, failures = (int(totals[-1][0]), int(totals[-1][1])) if totals else (0, 0)
++    failed = {m.group(1) for line in out.splitlines()
++              if "Test Case" in line and "failed" in line and (m := re.search(r"(test\w+)", line))}
++    return r.returncode, out, executed, failures, failed
++
++declared = len(re.findall(r"func (test\w+)\(", TESTS.read_text()))
++original_hash = sha(SRC)
+ original = SRC.read_text()
+-survived, invalid = [], []
++problems = []
++
++rc, out, executed, failures, failed = run_suite()
++if rc != 0 or failures != 0 or executed != declared or SUITE not in out:
++    print(f"BASELINE НЕ ЗЕЛЁНЫЙ: rc={rc}, выполнено={executed}, объявлено={declared}, падений={failures}")
++    sys.exit(2)
++print(f"baseline: {executed}/{declared} тестов зелёные")
++
++survived, invalid, wrong_killer = [], [], []
+ try:
+-    for name, old, new in MUTANTS:
+-        assert old in original, f"строка мутанта не найдена в исходнике: {name}"
++    for name, old, new, expected in MUTANTS:
++        assert original.count(old) == 1, f"строка мутанта должна встречаться ровно один раз: {name}"
+         SRC.write_text(original.replace(old, new, 1))
+-        r = subprocess.run(["swift", "test", "--filter", "ValidatorTests"], capture_output=True, text=True)
+-        out = r.stdout + r.stderr
+-        if r.returncode == 0:
+-            survived.append(name); print("SURVIVED", name)
+-        elif "Executed" not in out:
++        rc, out, executed, failures, failed = run_suite()
++        if rc == 0:
++            survived.append(name); print("SURVIVED ", name)
++        elif executed == 0:
+             invalid.append(name); print("BUILD ERROR (мутант недействителен)", name)
++        elif expected is not None and not (failed & expected):
++            wrong_killer.append((name, sorted(failed))); print("KILLED BY WRONG TEST", name, sorted(failed))
+         else:
+-            print("killed  ", name)
++            print("killed   ", name, sorted(failed))
+ finally:
+     SRC.write_text(original)
+ 
++if sha(SRC) != original_hash:
++    print("ИСХОДНИК НЕ ВОССТАНОВЛЕН: хэш изменился"); sys.exit(3)
++
+ unexpected = [n for n in survived if n not in EXPECTED_SURVIVORS]
+-print(f"\nвыжили неожиданно: {unexpected}\nнедействительные: {invalid}")
+-sys.exit(1 if unexpected or invalid else 0)
++print(f"\nвыжили неожиданно: {unexpected}\nнедействительные: {invalid}\nубиты не тем тестом: {wrong_killer}")
++sys.exit(1 if unexpected or invalid or wrong_killer else 0)
+--- v0.1/Sources/IPAOSBrowserEngine/BrowserIdentity.swift
++++ v0.2/Sources/IPAOSBrowserEngine/BrowserIdentity.swift
+@@ -77,3 +77,8 @@
+         }
+     }
+ }
++
++extension DocumentNonce {
++    /// Общий формат модели: 1–64 символа ASCII (буквы, цифры, '-', '_'). Страница выдаёт ровно 32 hex-символа (см. BrowserSnapshotPayload).
++    public static func isWellFormed(_ s: String) -> Bool { ElementLocalID.isWellFormed(s) }
++}
+--- v0.1/Sources/IPAOSBrowserEngine/BrowserModels.swift
++++ v0.2/Sources/IPAOSBrowserEngine/BrowserModels.swift
+@@ -129,7 +129,7 @@
+ }
+ 
+ public enum BrowserSnapshotError: Error, Equatable, Sendable {
+-    case duplicateElementID, elementNotInSnapshot, invalidElementID, invalidURL, emptyNonce
++    case duplicateElementID, elementNotInSnapshot, invalidElementID, invalidURL, emptyNonce, invalidNonce
+ }
+ 
+ public struct BrowserSnapshot: Codable, Sendable, Identifiable {
+@@ -182,6 +182,7 @@
+ 
+     private static func requireValid(elements: [BrowserElement], url: URL, nonce: DocumentNonce) throws {
+         guard !nonce.rawValue.isEmpty else { throw BrowserSnapshotError.emptyNonce }
++        guard DocumentNonce.isWellFormed(nonce.rawValue) else { throw BrowserSnapshotError.invalidNonce }
+         guard BrowserURLPolicy.isAllowed(url) else { throw BrowserSnapshotError.invalidURL }
+         var seen = Set<ElementLocalID>()
+         for e in elements {
+@@ -231,4 +232,5 @@
+     case snapshotScriptInstallFailed(String?)
+     case invalidSnapshotPayload
+     case staleTarget
+-}
++    case invalidLoadTimeout
++}
+--- v0.1/Sources/IPAOSBrowserEngine/BrowserSnapshotPayload.swift
++++ v0.2/Sources/IPAOSBrowserEngine/BrowserSnapshotPayload.swift
+@@ -1,7 +1,7 @@
+ import Foundation
+ 
+-/// Разбор JSON, который возвращает скрипт страницы. Данные страницы недоверенные:
+-/// всё проверяется и ограничивается здесь и в инвариантах BrowserSnapshot.
++/// Разбор JSON, который возвращает скрипт страницы. Данные считаются недоверенными:
++/// размер ограничивается до декодирования, поля проверяются строго, некорректные элементы отбрасываются и учитываются.
+ /// Не зависит от WebKit, поэтому тестируется на Linux.
+ ///
+ /// Контракт (ключи совпадают с моделью Swift):
+@@ -10,9 +10,17 @@
+ ///   элемент: id, role, rawRole, name, text, href, inputType, availability{nativeDisabled,ariaDisabled,inert},
+ ///            visibleByStyle, editable, inEditableRegion, sensitive, rect
+ struct BrowserSnapshotPayload: Decodable {
++    // Жёсткие пределы. Скрипт страницы применяет те же или более строгие ограничения.
++    static let maxPayloadBytes = 8 * 1024 * 1024
+     static let maxElements = 1_500
+     static let maxTextLength = 500
+     static let maxHrefLength = 2_048
++    static let maxURLLength = 2_048
++    static let maxRoleLength = 64
++    static let maxInputTypeLength = 32
++    static let maxCounter = 50_000
++    static let maxCoordinate = 1_000_000.0
++    static let nonceLength = 32
+ 
+     struct RawRect: Decodable { let x: Double; let y: Double; let width: Double; let height: Double }
+ 
+@@ -30,6 +38,19 @@
+         let inEditableRegion: Bool
+         let sensitive: Bool
+         let rect: RawRect?
++
++        /// Элемент с нарушением пределов отбрасывается и учитывается в limitations.
++        var isAcceptable: Bool {
++            guard ElementLocalID.isWellFormed(id),
++                  role.utf8.count <= BrowserSnapshotPayload.maxRoleLength,
++                  rawRole.utf8.count <= BrowserSnapshotPayload.maxRoleLength,
++                  (inputType?.utf8.count ?? 0) <= BrowserSnapshotPayload.maxInputTypeLength else { return false }
++            if let r = rect {
++                let m = BrowserSnapshotPayload.maxCoordinate
++                for v in [r.x, r.y, r.width, r.height] where !(v.isFinite && abs(v) <= m) { return false }
++            }
++            return true
++        }
+     }
+ 
+     /// Некорректный элемент не ломает весь снимок, но учитывается в limitations.
+@@ -49,26 +70,37 @@
+     let scanTruncated: Bool
+ 
+     static func decode(_ data: Data) throws -> BrowserSnapshotPayload {
++        guard data.count <= maxPayloadBytes else { throw BrowserAdapterError.invalidSnapshotPayload }
+         do { return try JSONDecoder().decode(BrowserSnapshotPayload.self, from: data) }
+         catch { throw BrowserAdapterError.invalidSnapshotPayload }
++    }
++
++    /// Nonce страницы: ровно 32 символа [0-9a-f] (16 случайных байт).
++    static func isPageNonce(_ s: String) -> Bool {
++        s.utf8.count == nonceLength && s.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
+     }
+ 
+     /// Ошибки инвариантов модели (BrowserSnapshotError) пробрасываются без преобразования.
+     func makeSnapshot(
+         id: SnapshotID, tabID: BrowserTabID, documentEpoch: DocumentEpoch, capturedAt: Date = Date()
+     ) throws -> BrowserSnapshot {
+-        guard elements.count <= Self.maxElements, let pageURL = URL(string: url) else {
++        let counters = [candidateCount, framesObserved, shadowRootsVisited]
++        guard Self.isPageNonce(documentNonce),
++              url.utf8.count <= Self.maxURLLength,
++              elements.count <= Self.maxElements,
++              counters.allSatisfy({ (0...Self.maxCounter).contains($0) }),
++              let pageURL = URL(string: url) else {
+             throw BrowserAdapterError.invalidSnapshotPayload
+         }
+-        let decoded = elements.compactMap(\.value)
+-        let mapped = decoded.map { raw in
++        let accepted = elements.compactMap(\.value).filter(\.isAcceptable)
++        let mapped = accepted.map { raw in
+             BrowserElement(
+                 id: ElementLocalID(rawValue: raw.id),
+                 role: BrowserElementRole(rawValue: raw.role) ?? .unknown,
+                 rawRole: raw.rawRole,
+                 accessibleName: Self.clamp(raw.name),
+                 text: raw.text.map(Self.clamp),
+-                href: raw.href.flatMap { $0.count <= Self.maxHrefLength ? $0 : nil },
++                href: raw.href.flatMap { $0.utf8.count <= Self.maxHrefLength ? $0 : nil },
+                 inputType: raw.inputType,
+                 availability: raw.availability,
+                 isVisibleByStyle: raw.visibleByStyle,
+@@ -84,7 +116,7 @@
+             limitations: BrowserSnapshotLimitations(
+                 framesObservedNotInspected: framesObserved, shadowRootsVisited: shadowRootsVisited,
+                 scanTruncated: scanTruncated, candidateCount: candidateCount,
+-                elementsDroppedOnDecode: elements.count - decoded.count))
++                elementsDroppedOnDecode: elements.count - accepted.count))
+     }
+ 
+     private static func clamp(_ s: String) -> String { String(s.prefix(maxTextLength)) }
+--- v0.1/Sources/IPAOSBrowserEngine/DOMSnapshotScript.swift
++++ v0.2/Sources/IPAOSBrowserEngine/DOMSnapshotScript.swift
+@@ -48,7 +48,7 @@
+ 
+       function roleInfo(el) {
+         const tag = el.tagName.toLowerCase();
+-        const explicit = (el.getAttribute("role") || "").trim().toLowerCase().split(/\s+/)[0];
++        const explicit = (el.getAttribute("role") || "").trim().toLowerCase().split(/\s+/)[0].slice(0, 64);
+         if (explicit) {
+           return { role: (explicit === "presentation" || explicit === "none") ? "generic" : explicit, raw: explicit };
+         }
+@@ -181,6 +181,8 @@
+         return { editable: target, inEditableRegion: region };
+       }
+ 
++      // Эвристика по type и autocomplete. НЕ классификация персональных данных:
++      // произвольное текстовое поле с личными данными останется sensitive == false.
+       function sensitiveOf(el) {
+         const t = (el.getAttribute("type") || "").toLowerCase();
+         const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+@@ -220,8 +222,8 @@
+           rawRole: info.raw,
+           name: nameOf(el, tag, info.role),
+           text,
+-          href: (typeof el.href === "string") ? el.href : null,
+-          inputType: el.getAttribute("type"),
++          href: (typeof el.href === "string" && el.href.length <= 2048) ? el.href : null,
++          inputType: (el.getAttribute("type") || "").slice(0, 32) || null,
+           availability: availabilityOf(el),
+           visibleByStyle: visibleByStyle(el),
+           editable: ed.editable,
+@@ -244,7 +246,7 @@
+         return JSON.stringify({
+           documentNonce: NONCE,
+           url: location.href,
+-          title: document.title || "",
++          title: (document.title || "").slice(0, 500),
+           elements,
+           truncated: out.length > MAX_ELEMENTS || stats.scanTruncated,
+           candidateCount: out.length,
+--- v0.1/Sources/IPAOSBrowserEngine/WKBrowserAdapter.swift
++++ v0.2/Sources/IPAOSBrowserEngine/WKBrowserAdapter.swift
+@@ -33,6 +33,10 @@
+     public private(set) var popupRequests: [URL] = []
+     public private(set) var lastNavigationError: String?
+ 
++    /// Допустимый диапазон таймаута загрузки.
++    public static let minLoadTimeout: Duration = .milliseconds(100)
++    public static let maxLoadTimeout: Duration = .seconds(300)
++
+     private let taskID: String?
+     private let loadTimeout: Duration
+     private let clock: @MainActor () -> Date
+@@ -54,6 +58,11 @@
+     internal var cancelScheduler: (@escaping @MainActor @Sendable () -> Void) -> Void = { work in
+         Task { @MainActor in work() }
+     }
++
++    #if DEBUG
++    /// Имитирует пропажу колбэка didFinish (для проверки таймаута).
++    internal var testSuppressFinish = false
++    #endif
+ 
+     public var currentContext: BrowserTabContext? {
+         boundNonce.map { BrowserTabContext(tabID: tabID, documentEpoch: documentEpoch, documentNonce: $0) }
+@@ -69,6 +78,9 @@
+         loadTimeout: Duration = .seconds(60),
+         clock: @escaping @MainActor () -> Date = { Date() }
+     ) throws {
++        guard loadTimeout >= Self.minLoadTimeout, loadTimeout <= Self.maxLoadTimeout else {
++            throw BrowserAdapterError.invalidLoadTimeout
++        }
+         self.tabID = tabID
+         self.sessionConfiguration = configuration
+         self.taskID = taskID
+@@ -114,6 +126,15 @@
+         }
+     }
+ 
++    /// Отзыв доступа относится ко всей сессии, а не к одной навигации: ожидающая загрузка завершается ошибкой сразу.
++    private func usableOrFailPending() -> Bool {
++        do { try requireUsable(); return true }
++        catch {
++            if let id = pendingLoad?.id { cancelLoad(id: id, error: error) }
++            return false
++        }
++    }
++
+     private func advanceEpoch() {
+         boundNonce = nil
+         if let next = documentEpoch.successor() { documentEpoch = next } else { state = .epochExhausted }
+@@ -136,11 +157,17 @@
+     }
+ 
+     /// После гибели Web Content Process: перезагрузка создаёт процесс заново; эпоха сменится на commit.
+-    public func recoverByReloading() throws {
++    /// Использует общий механизм загрузки: ожидание завершения, таймаут, идентификатор, отмена.
++    /// Возвращается после завершения перезагрузки; при неудаче сессия остаётся в состоянии .processTerminated.
++    public func recoverByReloading() async throws {
+         guard state == .processTerminated else { return }
+         state = .live
+-        try requireUsable()
+-        webView.reload()
++        do {
++            try await privileged { try await performLoad { self.webView.reload() } }
++        } catch {
++            if state == .live { state = .processTerminated }
++            throw error
++        }
+     }
+ 
+     private func performLoad(_ start: () -> WKNavigation?) async throws {
+@@ -265,6 +292,9 @@
+     }
+ 
+     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
++        #if DEBUG
++        guard !testSuppressFinish else { return }
++        #endif
+         guard navigation === activeNavigation, let id = pendingLoad?.id else { return }
+         do { try requireUsable(); finishLoad(id: id, .success(())) }
+         catch { finishLoad(id: id, .failure(error)) }
+@@ -282,7 +312,8 @@
+         finishLoad(id: id, .failure(error))
+     }
+ 
+-    /// Страховка поверх политик. Поведение цепочек серверных редиректов на реальном WebKit не проверено (Unresolved).
++    /// Дополнительная страховка, НЕ граница безопасности: webView.url в этот момент может не отражать целевой адрес редиректа.
++    /// Основные границы: политика действий и политика ответа. Поведение цепочек серверных редиректов не проверено (Unresolved).
+     public func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+         guard !BrowserURLPolicy.isAllowed(webView.url) else { return }
+         if let url = webView.url { blockedNavigations.append(url) }
+@@ -303,7 +334,7 @@
+     /// У действия нет WKNavigation, поэтому ожидающую загрузку здесь не завершаем:
+     /// её завершат колбэки с идентичностью или таймаут.
+     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+-        guard (try? requireUsable()) != nil else { return .cancel }
++        guard usableOrFailPending() else { return .cancel }
+         let url = navigationAction.request.url
+         if BrowserURLPolicy.isAllowed(url) { return .allow }
+         if let url { blockedNavigations.append(url) }
+@@ -313,6 +344,7 @@
+     /// Вторая граница: URL ответа и возможность показать тип содержимого (загрузки файлов в v0.1 не поддерживаются).
+     /// Риск первого запуска: если для loadHTMLString response.url окажется nil, тесты упадут. Это нужно заметить, а не обходить.
+     public func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
++        guard usableOrFailPending() else { return .cancel }       // доступ мог быть отозван, пока шёл запрос
+         guard BrowserURLPolicy.isAllowed(navigationResponse.response.url), navigationResponse.canShowMIMEType else {
+             if let url = navigationResponse.response.url { blockedNavigations.append(url) }
+             return .cancel
+@@ -339,6 +371,9 @@
+         try await fetchSnapshotJSON(SnapshotID())
+     }
+ 
++    /// Имитирует вызов делегата о гибели процесса; настоящую гибель Web Content Process не воспроизводит.
++    internal func simulateProcessTerminationForTesting() { webViewWebContentProcessDidTerminate(webView) }
++
+     internal func evaluateInPageWorldForTesting(_ js: String) async throws {
+         _ = try await webView.evaluateJavaScript(js, in: nil, in: .page)
+     }
+--- v0.1/Tests/IPAOSBrowserEngineTests/ModelInvariantTests.swift
++++ v0.2/Tests/IPAOSBrowserEngineTests/ModelInvariantTests.swift
+@@ -84,6 +84,16 @@
+         XCTAssertThrowsError(try roundTripWithReplace(s, "\"documentNonce\":\"n\"", "\"documentNonce\":\"\""))
+     }
+ 
++    func testMalformedNonceRejectedOnInitAndDecode() throws {
++        for bad in ["a b", "n\"", String(repeating: "x", count: 65), "п"] {
++            XCTAssertThrowsError(try snap([el()], nonce: bad), bad) {
++                XCTAssertEqual($0 as? BrowserSnapshotError, .invalidNonce)
++            }
++        }
++        let s = try snap([el()])
++        XCTAssertThrowsError(try roundTripWithReplace(s, "\"documentNonce\":\"n\"", "\"documentNonce\":\"a b\""))
++    }
++
+     func testReferenceCarriesNonceAndFrame() throws {
+         let s = try snap([el()])
+         let r = try s.reference(to: s.elements[0])
+--- v0.1/Tests/IPAOSBrowserEngineTests/PayloadTests.swift
++++ v0.2/Tests/IPAOSBrowserEngineTests/PayloadTests.swift
+@@ -7,6 +7,7 @@
+         "candidateCount", "framesObserved", "shadowRootsVisited", "scanTruncated"]
+     static let elementKeys: Set<String> = ["id", "role", "rawRole", "name", "text", "href", "inputType",
+         "availability", "visibleByStyle", "editable", "inEditableRegion", "sensitive", "rect"]
++    static let validNonce = "0123456789abcdef0123456789abcdef"
+     static let probeKeys: Set<String> = ["status", "documentNonce", "availability", "isVisibleByStyle"]
+     static let goodElement = #"{"id":"n1","role":"button","rawRole":"button","name":"Go","text":null,"href":null,"inputType":null,"availability":{"nativeDisabled":false,"ariaDisabled":false,"inert":false},"visibleByStyle":true,"editable":false,"inEditableRegion":false,"sensitive":false,"rect":{"x":0,"y":0,"width":10,"height":10}}"#
+ }
+@@ -14,10 +15,11 @@
+ final class PayloadTests: XCTestCase {
+     let good = PayloadContract.goodElement
+ 
+-    func payload(url: String = "https://e.com/", nonce: String = "abc", elements: String) -> Data {
++    func payload(url: String = "https://e.com/", frames: Int = 0, nonce: String = PayloadContract.validNonce,
++                 elements: String) -> Data {
+         Data("""
+         {"documentNonce":"\(nonce)","url":"\(url)","title":"T","elements":[\(elements)],"truncated":false,
+-         "candidateCount":1,"framesObserved":0,"shadowRootsVisited":0,"scanTruncated":false}
++         "candidateCount":1,"framesObserved":\(frames),"shadowRootsVisited":0,"scanTruncated":false}
+         """.utf8)
+     }
+     func snapshot(_ d: Data) throws -> BrowserSnapshot {
+@@ -52,9 +54,12 @@
+             XCTAssertThrowsError(try snapshot(payload(url: u, elements: good)), u)
+         }
+     }
+-    func testEmptyNonceRejected() {
+-        XCTAssertThrowsError(try snapshot(payload(nonce: "", elements: good))) {
+-            XCTAssertEqual($0 as? BrowserSnapshotError, .emptyNonce)
++    func testPageNonceMustBe32LowercaseHex() {
++        for bad in ["", "abc", "0123456789ABCDEF0123456789ABCDEF", "0123456789abcdef0123456789abcdeg",
++                    String(repeating: "a", count: 31), String(repeating: "a", count: 33)] {
++            XCTAssertThrowsError(try snapshot(payload(nonce: bad, elements: good)), bad) {
++                XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
++            }
+         }
+     }
+     func testDuplicateIDsRejected() {
+@@ -62,11 +67,11 @@
+             XCTAssertEqual($0 as? BrowserSnapshotError, .duplicateElementID)
+         }
+     }
+-    func testMalformedElementIDRejected() {
++    func testMalformedElementIDDropsElementAndCountsIt() throws {
+         let bad = good.replacingOccurrences(of: #""id":"n1""#, with: #""id":"a b""#)
+-        XCTAssertThrowsError(try snapshot(payload(elements: bad))) {
+-            XCTAssertEqual($0 as? BrowserSnapshotError, .invalidElementID)
+-        }
++        let s = try snapshot(payload(elements: bad))
++        XCTAssertEqual(s.elements.count, 0)
++        XCTAssertEqual(s.limitations.elementsDroppedOnDecode, 1)
+     }
+     func testTooManyElementsRejected() {
+         let many = (1...1501).map { good.replacingOccurrences(of: #""id":"n1""#, with: #""id":"n\#($0)""#) }
+@@ -87,6 +92,43 @@
+     func testGarbagePayloadRejected() {
+         XCTAssertThrowsError(try BrowserSnapshotPayload.decode(Data("not json".utf8))) {
+             XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
++        }
++    }
++    func testOversizedPayloadRejectedBeforeDecoding() {
++        let big = Data(repeating: 0x20, count: BrowserSnapshotPayload.maxPayloadBytes + 1)
++        XCTAssertThrowsError(try BrowserSnapshotPayload.decode(big)) {
++            XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
++        }
++    }
++    func testOverlongURLRejected() {
++        let url = "https://e.com/" + String(repeating: "a", count: 2_100)
++        XCTAssertThrowsError(try snapshot(payload(url: url, elements: good))) {
++            XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
++        }
++    }
++    func testCounterRangesEnforced() {
++        for bad in [-1, 50_001] {
++            XCTAssertThrowsError(try snapshot(payload(frames: bad, elements: good)), "\(bad)") {
++                XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
++            }
++        }
++        XCTAssertNoThrow(try snapshot(payload(frames: 50_000, elements: good)))
++    }
++    func testOutOfRangeRectDropsElementAndCountsIt() throws {
++        let e = good.replacingOccurrences(of: #""x":0"#, with: #""x":1000000000000"#)
++        let s = try snapshot(payload(elements: e))
++        XCTAssertEqual(s.elements.count, 0)
++        XCTAssertEqual(s.limitations.elementsDroppedOnDecode, 1)
++    }
++    func testOverlongRoleOrInputTypeDropsElement() throws {
++        let longRole = good.replacingOccurrences(of: #""rawRole":"button""#,
++                                                  with: #""rawRole":"\#(String(repeating: "r", count: 65))""#)
++        let longType = good.replacingOccurrences(of: #""inputType":null"#,
++                                                  with: #""inputType":"\#(String(repeating: "t", count: 33))""#)
++        for e in [longRole, longType] {
++            let s = try snapshot(payload(elements: e))
++            XCTAssertEqual(s.elements.count, 0)
++            XCTAssertEqual(s.limitations.elementsDroppedOnDecode, 1)
+         }
+     }
+     func testProbeContractDecodes() throws {
+--- v0.1/Tests/IPAOSBrowserEngineTests/WebKitSnapshotTests.swift
++++ v0.2/Tests/IPAOSBrowserEngineTests/WebKitSnapshotTests.swift
+@@ -7,12 +7,13 @@
+ @MainActor
+ final class WebKitSnapshotTests: XCTestCase {
+     func adapter(taskID: String? = nil, profile: BrowserProfileKind = .ephemeral,
+-                 clock: MutableClock? = nil) throws -> WKBrowserAdapter {
++                 clock: MutableClock? = nil, loadTimeout: Duration = .seconds(60)) throws -> WKBrowserAdapter {
+         if let clock {
+             return try WKBrowserAdapter(configuration: BrowserSessionConfiguration(profile: profile),
+-                                        taskID: taskID, clock: { clock.now })
+-        }
+-        return try WKBrowserAdapter(configuration: BrowserSessionConfiguration(profile: profile), taskID: taskID)
++                                        taskID: taskID, loadTimeout: loadTimeout, clock: { clock.now })
++        }
++        return try WKBrowserAdapter(configuration: BrowserSessionConfiguration(profile: profile),
++                                    taskID: taskID, loadTimeout: loadTimeout)
+     }
+     func named(_ s: BrowserSnapshot, _ n: String) -> BrowserElement? { s.elements.first { $0.accessibleName == n } }
+     func target(_ a: WKBrowserAdapter, _ s: BrowserSnapshot, _ name: String,
+@@ -202,6 +203,65 @@
+         catch { XCTAssertEqual(error as? BrowserAdapterError, .unsupportedURLScheme) }
+     }
+ 
++    // --- таймаут, восстановление, отзыв доступа во время загрузки ---
++    func testLoadTimeoutRangeValidated() {
++        for bad in [Duration.zero, .milliseconds(10), .seconds(301)] {
++            XCTAssertThrowsError(try WKBrowserAdapter(
++                configuration: BrowserSessionConfiguration(profile: .ephemeral), loadTimeout: bad)) {
++                XCTAssertEqual($0 as? BrowserAdapterError, .invalidLoadTimeout)
++            }
++        }
++    }
++
++    func testLoadTimeoutFailsAndNextLoadSucceeds() async throws {
++        let a = try adapter(loadTimeout: .milliseconds(100))
++        a.testSuppressFinish = true                                  // имитация пропавшего didFinish
++        do { try await a.loadHTMLString("<p>1</p>"); XCTFail("ожидалась ошибка") }
++        catch { XCTAssertEqual(error as? BrowserAdapterError, .navigationTimedOut) }
++        a.testSuppressFinish = false
++        try await a.loadHTMLString("<button>Go</button>")
++        let s = try await a.takeSnapshot()
++        XCTAssertNotNil(named(s, "Go"))
++    }
++
++    func testTerminationFailsPendingLoad() async throws {            // проверяет логику адаптера, не настоящую гибель процесса
++        let a = try adapter()
++        a.testSuppressFinish = true
++        let registered = expectation(description: "загрузка зарегистрирована")
++        a.testHookLoadRegistered = { registered.fulfill() }
++        let first = Task { try await a.loadHTMLString("<p>1</p>") }
++        await fulfillment(of: [registered], timeout: 5)
++        a.simulateProcessTerminationForTesting()
++        do { try await first.value; XCTFail("ожидалась ошибка") }
++        catch { XCTAssertEqual(error as? BrowserAdapterError, .processTerminated) }
++    }
++
++    func testSimulatedTerminationBlocksSnapshotAndRecoveryReloads() async throws {
++        let a = try adapter()
++        try await a.loadHTMLString("<button>Go</button>")
++        let epochBefore = a.documentEpoch
++        a.simulateProcessTerminationForTesting()
++        XCTAssertEqual(a.state, .processTerminated)
++        do { _ = try await a.takeSnapshot(); XCTFail("ожидалась ошибка") }
++        catch { XCTAssertEqual(error as? BrowserAdapterError, .processTerminated) }
++        try await a.recoverByReloading()                             // ждёт завершения через общий механизм загрузки
++        XCTAssertEqual(a.state, .live)
++        XCTAssertNotEqual(a.documentEpoch, epochBefore)
++        _ = try await a.takeSnapshot()                               // содержимое после reload не проверяется
++    }
++
++    func testGrantRevokedDuringLoadFailsLoadAndLocksSession() async throws {
++        let clock = MutableClock()
++        let grant = PersonalProfileGrant(taskID: "t", grantedAt: Date(timeIntervalSince1970: 0),
++                                         expiresAt: Date(timeIntervalSince1970: 100))
++        let a = try adapter(taskID: "t", profile: .personal(BrowserProfileID(), grant),
++                            clock: clock, loadTimeout: .seconds(5))
++        a.testHookLoadRegistered = { clock.now = Date(timeIntervalSince1970: 200) }   // отзыв после старта загрузки
++        do { try await a.loadHTMLString("<p>x</p>"); XCTFail("ожидалась ошибка") }
++        catch { XCTAssertEqual(error as? BrowserAdapterError, .grantInvalid) }
++        XCTAssertEqual(a.state, .grantInvalid)
++    }
++
+     // --- доступ ---
+     func testPersonalGrantTaskMismatchAndExpiry() async throws {
+         let clock = MutableClock()

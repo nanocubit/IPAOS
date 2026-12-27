@@ -7,12 +7,13 @@ import XCTest
 @MainActor
 final class WebKitSnapshotTests: XCTestCase {
     func adapter(taskID: String? = nil, profile: BrowserProfileKind = .ephemeral,
-                 clock: MutableClock? = nil) throws -> WKBrowserAdapter {
+                 clock: MutableClock? = nil, loadTimeout: Duration = .seconds(60)) throws -> WKBrowserAdapter {
         if let clock {
             return try WKBrowserAdapter(configuration: BrowserSessionConfiguration(profile: profile),
-                                        taskID: taskID, clock: { clock.now })
+                                        taskID: taskID, loadTimeout: loadTimeout, clock: { clock.now })
         }
-        return try WKBrowserAdapter(configuration: BrowserSessionConfiguration(profile: profile), taskID: taskID)
+        return try WKBrowserAdapter(configuration: BrowserSessionConfiguration(profile: profile),
+                                    taskID: taskID, loadTimeout: loadTimeout)
     }
     func named(_ s: BrowserSnapshot, _ n: String) -> BrowserElement? { s.elements.first { $0.accessibleName == n } }
     func target(_ a: WKBrowserAdapter, _ s: BrowserSnapshot, _ name: String,
@@ -200,6 +201,65 @@ final class WebKitSnapshotTests: XCTestCase {
         catch { XCTAssertEqual(error as? BrowserAdapterError, .unsupportedURLScheme) }
         do { try await a.loadHTMLString("<p/>", baseURL: URL(string: "file:///")!); XCTFail("ожидалась ошибка") }
         catch { XCTAssertEqual(error as? BrowserAdapterError, .unsupportedURLScheme) }
+    }
+
+    // --- таймаут, восстановление, отзыв доступа во время загрузки ---
+    func testLoadTimeoutRangeValidated() {
+        for bad in [Duration.zero, .milliseconds(10), .seconds(301)] {
+            XCTAssertThrowsError(try WKBrowserAdapter(
+                configuration: BrowserSessionConfiguration(profile: .ephemeral), loadTimeout: bad)) {
+                XCTAssertEqual($0 as? BrowserAdapterError, .invalidLoadTimeout)
+            }
+        }
+    }
+
+    func testLoadTimeoutFailsAndNextLoadSucceeds() async throws {
+        let a = try adapter(loadTimeout: .milliseconds(100))
+        a.testSuppressFinish = true                                  // имитация пропавшего didFinish
+        do { try await a.loadHTMLString("<p>1</p>"); XCTFail("ожидалась ошибка") }
+        catch { XCTAssertEqual(error as? BrowserAdapterError, .navigationTimedOut) }
+        a.testSuppressFinish = false
+        try await a.loadHTMLString("<button>Go</button>")
+        let s = try await a.takeSnapshot()
+        XCTAssertNotNil(named(s, "Go"))
+    }
+
+    func testTerminationFailsPendingLoad() async throws {            // проверяет логику адаптера, не настоящую гибель процесса
+        let a = try adapter()
+        a.testSuppressFinish = true
+        let registered = expectation(description: "загрузка зарегистрирована")
+        a.testHookLoadRegistered = { registered.fulfill() }
+        let first = Task { try await a.loadHTMLString("<p>1</p>") }
+        await fulfillment(of: [registered], timeout: 5)
+        a.simulateProcessTerminationForTesting()
+        do { try await first.value; XCTFail("ожидалась ошибка") }
+        catch { XCTAssertEqual(error as? BrowserAdapterError, .processTerminated) }
+    }
+
+    func testSimulatedTerminationBlocksSnapshotAndRecoveryReloads() async throws {
+        let a = try adapter()
+        try await a.loadHTMLString("<button>Go</button>")
+        let epochBefore = a.documentEpoch
+        a.simulateProcessTerminationForTesting()
+        XCTAssertEqual(a.state, .processTerminated)
+        do { _ = try await a.takeSnapshot(); XCTFail("ожидалась ошибка") }
+        catch { XCTAssertEqual(error as? BrowserAdapterError, .processTerminated) }
+        try await a.recoverByReloading()                             // ждёт завершения через общий механизм загрузки
+        XCTAssertEqual(a.state, .live)
+        XCTAssertNotEqual(a.documentEpoch, epochBefore)
+        _ = try await a.takeSnapshot()                               // содержимое после reload не проверяется
+    }
+
+    func testGrantRevokedDuringLoadFailsLoadAndLocksSession() async throws {
+        let clock = MutableClock()
+        let grant = PersonalProfileGrant(taskID: "t", grantedAt: Date(timeIntervalSince1970: 0),
+                                         expiresAt: Date(timeIntervalSince1970: 100))
+        let a = try adapter(taskID: "t", profile: .personal(BrowserProfileID(), grant),
+                            clock: clock, loadTimeout: .seconds(5))
+        a.testHookLoadRegistered = { clock.now = Date(timeIntervalSince1970: 200) }   // отзыв после старта загрузки
+        do { try await a.loadHTMLString("<p>x</p>"); XCTFail("ожидалась ошибка") }
+        catch { XCTAssertEqual(error as? BrowserAdapterError, .grantInvalid) }
+        XCTAssertEqual(a.state, .grantInvalid)
     }
 
     // --- доступ ---

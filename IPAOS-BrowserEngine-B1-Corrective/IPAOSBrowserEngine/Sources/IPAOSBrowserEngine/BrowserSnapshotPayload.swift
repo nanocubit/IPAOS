@@ -1,7 +1,7 @@
 import Foundation
 
-/// Разбор JSON, который возвращает скрипт страницы. Данные страницы недоверенные:
-/// всё проверяется и ограничивается здесь и в инвариантах BrowserSnapshot.
+/// Разбор JSON, который возвращает скрипт страницы. Данные считаются недоверенными:
+/// размер ограничивается до декодирования, поля проверяются строго, некорректные элементы отбрасываются и учитываются.
 /// Не зависит от WebKit, поэтому тестируется на Linux.
 ///
 /// Контракт (ключи совпадают с моделью Swift):
@@ -10,9 +10,17 @@ import Foundation
 ///   элемент: id, role, rawRole, name, text, href, inputType, availability{nativeDisabled,ariaDisabled,inert},
 ///            visibleByStyle, editable, inEditableRegion, sensitive, rect
 struct BrowserSnapshotPayload: Decodable {
+    // Жёсткие пределы. Скрипт страницы применяет те же или более строгие ограничения.
+    static let maxPayloadBytes = 8 * 1024 * 1024
     static let maxElements = 1_500
     static let maxTextLength = 500
     static let maxHrefLength = 2_048
+    static let maxURLLength = 2_048
+    static let maxRoleLength = 64
+    static let maxInputTypeLength = 32
+    static let maxCounter = 50_000
+    static let maxCoordinate = 1_000_000.0
+    static let nonceLength = 32
 
     struct RawRect: Decodable { let x: Double; let y: Double; let width: Double; let height: Double }
 
@@ -30,6 +38,19 @@ struct BrowserSnapshotPayload: Decodable {
         let inEditableRegion: Bool
         let sensitive: Bool
         let rect: RawRect?
+
+        /// Элемент с нарушением пределов отбрасывается и учитывается в limitations.
+        var isAcceptable: Bool {
+            guard ElementLocalID.isWellFormed(id),
+                  role.utf8.count <= BrowserSnapshotPayload.maxRoleLength,
+                  rawRole.utf8.count <= BrowserSnapshotPayload.maxRoleLength,
+                  (inputType?.utf8.count ?? 0) <= BrowserSnapshotPayload.maxInputTypeLength else { return false }
+            if let r = rect {
+                let m = BrowserSnapshotPayload.maxCoordinate
+                for v in [r.x, r.y, r.width, r.height] where !(v.isFinite && abs(v) <= m) { return false }
+            }
+            return true
+        }
     }
 
     /// Некорректный элемент не ломает весь снимок, но учитывается в limitations.
@@ -49,26 +70,37 @@ struct BrowserSnapshotPayload: Decodable {
     let scanTruncated: Bool
 
     static func decode(_ data: Data) throws -> BrowserSnapshotPayload {
+        guard data.count <= maxPayloadBytes else { throw BrowserAdapterError.invalidSnapshotPayload }
         do { return try JSONDecoder().decode(BrowserSnapshotPayload.self, from: data) }
         catch { throw BrowserAdapterError.invalidSnapshotPayload }
+    }
+
+    /// Nonce страницы: ровно 32 символа [0-9a-f] (16 случайных байт).
+    static func isPageNonce(_ s: String) -> Bool {
+        s.utf8.count == nonceLength && s.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
     }
 
     /// Ошибки инвариантов модели (BrowserSnapshotError) пробрасываются без преобразования.
     func makeSnapshot(
         id: SnapshotID, tabID: BrowserTabID, documentEpoch: DocumentEpoch, capturedAt: Date = Date()
     ) throws -> BrowserSnapshot {
-        guard elements.count <= Self.maxElements, let pageURL = URL(string: url) else {
+        let counters = [candidateCount, framesObserved, shadowRootsVisited]
+        guard Self.isPageNonce(documentNonce),
+              url.utf8.count <= Self.maxURLLength,
+              elements.count <= Self.maxElements,
+              counters.allSatisfy({ (0...Self.maxCounter).contains($0) }),
+              let pageURL = URL(string: url) else {
             throw BrowserAdapterError.invalidSnapshotPayload
         }
-        let decoded = elements.compactMap(\.value)
-        let mapped = decoded.map { raw in
+        let accepted = elements.compactMap(\.value).filter(\.isAcceptable)
+        let mapped = accepted.map { raw in
             BrowserElement(
                 id: ElementLocalID(rawValue: raw.id),
                 role: BrowserElementRole(rawValue: raw.role) ?? .unknown,
                 rawRole: raw.rawRole,
                 accessibleName: Self.clamp(raw.name),
                 text: raw.text.map(Self.clamp),
-                href: raw.href.flatMap { $0.count <= Self.maxHrefLength ? $0 : nil },
+                href: raw.href.flatMap { $0.utf8.count <= Self.maxHrefLength ? $0 : nil },
                 inputType: raw.inputType,
                 availability: raw.availability,
                 isVisibleByStyle: raw.visibleByStyle,
@@ -84,7 +116,7 @@ struct BrowserSnapshotPayload: Decodable {
             limitations: BrowserSnapshotLimitations(
                 framesObservedNotInspected: framesObserved, shadowRootsVisited: shadowRootsVisited,
                 scanTruncated: scanTruncated, candidateCount: candidateCount,
-                elementsDroppedOnDecode: elements.count - decoded.count))
+                elementsDroppedOnDecode: elements.count - accepted.count))
     }
 
     private static func clamp(_ s: String) -> String { String(s.prefix(maxTextLength)) }

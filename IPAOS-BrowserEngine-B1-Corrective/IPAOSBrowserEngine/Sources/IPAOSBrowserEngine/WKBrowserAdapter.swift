@@ -33,6 +33,10 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     public private(set) var popupRequests: [URL] = []
     public private(set) var lastNavigationError: String?
 
+    /// Допустимый диапазон таймаута загрузки.
+    public static let minLoadTimeout: Duration = .milliseconds(100)
+    public static let maxLoadTimeout: Duration = .seconds(300)
+
     private let taskID: String?
     private let loadTimeout: Duration
     private let clock: @MainActor () -> Date
@@ -55,6 +59,11 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         Task { @MainActor in work() }
     }
 
+    #if DEBUG
+    /// Имитирует пропажу колбэка didFinish (для проверки таймаута).
+    internal var testSuppressFinish = false
+    #endif
+
     public var currentContext: BrowserTabContext? {
         boundNonce.map { BrowserTabContext(tabID: tabID, documentEpoch: documentEpoch, documentNonce: $0) }
     }
@@ -69,6 +78,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         loadTimeout: Duration = .seconds(60),
         clock: @escaping @MainActor () -> Date = { Date() }
     ) throws {
+        guard loadTimeout >= Self.minLoadTimeout, loadTimeout <= Self.maxLoadTimeout else {
+            throw BrowserAdapterError.invalidLoadTimeout
+        }
         self.tabID = tabID
         self.sessionConfiguration = configuration
         self.taskID = taskID
@@ -114,6 +126,15 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         }
     }
 
+    /// Отзыв доступа относится ко всей сессии, а не к одной навигации: ожидающая загрузка завершается ошибкой сразу.
+    private func usableOrFailPending() -> Bool {
+        do { try requireUsable(); return true }
+        catch {
+            if let id = pendingLoad?.id { cancelLoad(id: id, error: error) }
+            return false
+        }
+    }
+
     private func advanceEpoch() {
         boundNonce = nil
         if let next = documentEpoch.successor() { documentEpoch = next } else { state = .epochExhausted }
@@ -136,11 +157,17 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     /// После гибели Web Content Process: перезагрузка создаёт процесс заново; эпоха сменится на commit.
-    public func recoverByReloading() throws {
+    /// Использует общий механизм загрузки: ожидание завершения, таймаут, идентификатор, отмена.
+    /// Возвращается после завершения перезагрузки; при неудаче сессия остаётся в состоянии .processTerminated.
+    public func recoverByReloading() async throws {
         guard state == .processTerminated else { return }
         state = .live
-        try requireUsable()
-        webView.reload()
+        do {
+            try await privileged { try await performLoad { self.webView.reload() } }
+        } catch {
+            if state == .live { state = .processTerminated }
+            throw error
+        }
     }
 
     private func performLoad(_ start: () -> WKNavigation?) async throws {
@@ -265,6 +292,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        #if DEBUG
+        guard !testSuppressFinish else { return }
+        #endif
         guard navigation === activeNavigation, let id = pendingLoad?.id else { return }
         do { try requireUsable(); finishLoad(id: id, .success(())) }
         catch { finishLoad(id: id, .failure(error)) }
@@ -282,7 +312,8 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         finishLoad(id: id, .failure(error))
     }
 
-    /// Страховка поверх политик. Поведение цепочек серверных редиректов на реальном WebKit не проверено (Unresolved).
+    /// Дополнительная страховка, НЕ граница безопасности: webView.url в этот момент может не отражать целевой адрес редиректа.
+    /// Основные границы: политика действий и политика ответа. Поведение цепочек серверных редиректов не проверено (Unresolved).
     public func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
         guard !BrowserURLPolicy.isAllowed(webView.url) else { return }
         if let url = webView.url { blockedNavigations.append(url) }
@@ -303,7 +334,7 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     /// У действия нет WKNavigation, поэтому ожидающую загрузку здесь не завершаем:
     /// её завершат колбэки с идентичностью или таймаут.
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        guard (try? requireUsable()) != nil else { return .cancel }
+        guard usableOrFailPending() else { return .cancel }
         let url = navigationAction.request.url
         if BrowserURLPolicy.isAllowed(url) { return .allow }
         if let url { blockedNavigations.append(url) }
@@ -313,6 +344,7 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     /// Вторая граница: URL ответа и возможность показать тип содержимого (загрузки файлов в v0.1 не поддерживаются).
     /// Риск первого запуска: если для loadHTMLString response.url окажется nil, тесты упадут. Это нужно заметить, а не обходить.
     public func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard usableOrFailPending() else { return .cancel }       // доступ мог быть отозван, пока шёл запрос
         guard BrowserURLPolicy.isAllowed(navigationResponse.response.url), navigationResponse.canShowMIMEType else {
             if let url = navigationResponse.response.url { blockedNavigations.append(url) }
             return .cancel
@@ -338,6 +370,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     internal func rawSnapshotJSONForTesting() async throws -> Data {
         try await fetchSnapshotJSON(SnapshotID())
     }
+
+    /// Имитирует вызов делегата о гибели процесса; настоящую гибель Web Content Process не воспроизводит.
+    internal func simulateProcessTerminationForTesting() { webViewWebContentProcessDidTerminate(webView) }
 
     internal func evaluateInPageWorldForTesting(_ js: String) async throws {
         _ = try await webView.evaluateJavaScript(js, in: nil, in: .page)

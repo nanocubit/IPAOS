@@ -84,6 +84,16 @@ final class ModelInvariantTests: XCTestCase {
         XCTAssertThrowsError(try roundTripWithReplace(s, "\"documentNonce\":\"n\"", "\"documentNonce\":\"\""))
     }
 
+    func testMalformedNonceRejectedOnInitAndDecode() throws {
+        for bad in ["a b", "n\"", String(repeating: "x", count: 65), "п"] {
+            XCTAssertThrowsError(try snap([el()], nonce: bad), bad) {
+                XCTAssertEqual($0 as? BrowserSnapshotError, .invalidNonce)
+            }
+        }
+        let s = try snap([el()])
+        XCTAssertThrowsError(try roundTripWithReplace(s, "\"documentNonce\":\"n\"", "\"documentNonce\":\"a b\""))
+    }
+
     func testReferenceCarriesNonceAndFrame() throws {
         let s = try snap([el()])
         let r = try s.reference(to: s.elements[0])

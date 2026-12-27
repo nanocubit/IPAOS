@@ -7,6 +7,7 @@ enum PayloadContract {
         "candidateCount", "framesObserved", "shadowRootsVisited", "scanTruncated"]
     static let elementKeys: Set<String> = ["id", "role", "rawRole", "name", "text", "href", "inputType",
         "availability", "visibleByStyle", "editable", "inEditableRegion", "sensitive", "rect"]
+    static let validNonce = "0123456789abcdef0123456789abcdef"
     static let probeKeys: Set<String> = ["status", "documentNonce", "availability", "isVisibleByStyle"]
     static let goodElement = #"{"id":"n1","role":"button","rawRole":"button","name":"Go","text":null,"href":null,"inputType":null,"availability":{"nativeDisabled":false,"ariaDisabled":false,"inert":false},"visibleByStyle":true,"editable":false,"inEditableRegion":false,"sensitive":false,"rect":{"x":0,"y":0,"width":10,"height":10}}"#
 }
@@ -14,10 +15,11 @@ enum PayloadContract {
 final class PayloadTests: XCTestCase {
     let good = PayloadContract.goodElement
 
-    func payload(url: String = "https://e.com/", nonce: String = "abc", elements: String) -> Data {
+    func payload(url: String = "https://e.com/", frames: Int = 0, nonce: String = PayloadContract.validNonce,
+                 elements: String) -> Data {
         Data("""
         {"documentNonce":"\(nonce)","url":"\(url)","title":"T","elements":[\(elements)],"truncated":false,
-         "candidateCount":1,"framesObserved":0,"shadowRootsVisited":0,"scanTruncated":false}
+         "candidateCount":1,"framesObserved":\(frames),"shadowRootsVisited":0,"scanTruncated":false}
         """.utf8)
     }
     func snapshot(_ d: Data) throws -> BrowserSnapshot {
@@ -52,9 +54,12 @@ final class PayloadTests: XCTestCase {
             XCTAssertThrowsError(try snapshot(payload(url: u, elements: good)), u)
         }
     }
-    func testEmptyNonceRejected() {
-        XCTAssertThrowsError(try snapshot(payload(nonce: "", elements: good))) {
-            XCTAssertEqual($0 as? BrowserSnapshotError, .emptyNonce)
+    func testPageNonceMustBe32LowercaseHex() {
+        for bad in ["", "abc", "0123456789ABCDEF0123456789ABCDEF", "0123456789abcdef0123456789abcdeg",
+                    String(repeating: "a", count: 31), String(repeating: "a", count: 33)] {
+            XCTAssertThrowsError(try snapshot(payload(nonce: bad, elements: good)), bad) {
+                XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
+            }
         }
     }
     func testDuplicateIDsRejected() {
@@ -62,11 +67,11 @@ final class PayloadTests: XCTestCase {
             XCTAssertEqual($0 as? BrowserSnapshotError, .duplicateElementID)
         }
     }
-    func testMalformedElementIDRejected() {
+    func testMalformedElementIDDropsElementAndCountsIt() throws {
         let bad = good.replacingOccurrences(of: #""id":"n1""#, with: #""id":"a b""#)
-        XCTAssertThrowsError(try snapshot(payload(elements: bad))) {
-            XCTAssertEqual($0 as? BrowserSnapshotError, .invalidElementID)
-        }
+        let s = try snapshot(payload(elements: bad))
+        XCTAssertEqual(s.elements.count, 0)
+        XCTAssertEqual(s.limitations.elementsDroppedOnDecode, 1)
     }
     func testTooManyElementsRejected() {
         let many = (1...1501).map { good.replacingOccurrences(of: #""id":"n1""#, with: #""id":"n\#($0)""#) }
@@ -87,6 +92,43 @@ final class PayloadTests: XCTestCase {
     func testGarbagePayloadRejected() {
         XCTAssertThrowsError(try BrowserSnapshotPayload.decode(Data("not json".utf8))) {
             XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
+        }
+    }
+    func testOversizedPayloadRejectedBeforeDecoding() {
+        let big = Data(repeating: 0x20, count: BrowserSnapshotPayload.maxPayloadBytes + 1)
+        XCTAssertThrowsError(try BrowserSnapshotPayload.decode(big)) {
+            XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
+        }
+    }
+    func testOverlongURLRejected() {
+        let url = "https://e.com/" + String(repeating: "a", count: 2_100)
+        XCTAssertThrowsError(try snapshot(payload(url: url, elements: good))) {
+            XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
+        }
+    }
+    func testCounterRangesEnforced() {
+        for bad in [-1, 50_001] {
+            XCTAssertThrowsError(try snapshot(payload(frames: bad, elements: good)), "\(bad)") {
+                XCTAssertEqual($0 as? BrowserAdapterError, .invalidSnapshotPayload)
+            }
+        }
+        XCTAssertNoThrow(try snapshot(payload(frames: 50_000, elements: good)))
+    }
+    func testOutOfRangeRectDropsElementAndCountsIt() throws {
+        let e = good.replacingOccurrences(of: #""x":0"#, with: #""x":1000000000000"#)
+        let s = try snapshot(payload(elements: e))
+        XCTAssertEqual(s.elements.count, 0)
+        XCTAssertEqual(s.limitations.elementsDroppedOnDecode, 1)
+    }
+    func testOverlongRoleOrInputTypeDropsElement() throws {
+        let longRole = good.replacingOccurrences(of: #""rawRole":"button""#,
+                                                  with: #""rawRole":"\#(String(repeating: "r", count: 65))""#)
+        let longType = good.replacingOccurrences(of: #""inputType":null"#,
+                                                  with: #""inputType":"\#(String(repeating: "t", count: 33))""#)
+        for e in [longRole, longType] {
+            let s = try snapshot(payload(elements: e))
+            XCTAssertEqual(s.elements.count, 0)
+            XCTAssertEqual(s.limitations.elementsDroppedOnDecode, 1)
         }
     }
     func testProbeContractDecodes() throws {
