@@ -584,7 +584,7 @@ workflows:
           set -o pipefail
           xcodebuild -list | tee schemes.log
           xcodebuild build-for-testing \
-            -scheme IPAOSBrowserEngine-Package \
+            -scheme IPAOSBrowserEngine \
             -destination 'generic/platform=iOS Simulator' 2>&1 | tee build-ios.log
       - name: Test on iOS Simulator
         working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
@@ -593,7 +593,7 @@ workflows:
           DEVICE=$(xcrun simctl list devices available | grep iPhone | head -1 | sed -E 's/^ *([^(]*) \(.*/\1/' | xargs)
           echo "Устройство: $DEVICE"
           xcodebuild test \
-            -scheme IPAOSBrowserEngine-Package \
+            -scheme IPAOSBrowserEngine \
             -destination "platform=iOS Simulator,name=$DEVICE" 2>&1 | tee test-ios.log
     artifacts:
       - IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine/*.log
