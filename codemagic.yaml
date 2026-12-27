@@ -551,3 +551,49 @@ workflows:
         script: swift package dump-package > /dev/null
       - name: Swift tests
         script: swift test
+
+  browser-engine-b1:
+    name: IPAOSBrowserEngine B1 (UNVERIFIED)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Toolchain
+        script: |
+          xcodebuild -version
+          swift --version
+          python3 --version
+          xcrun simctl list devices available | head -40
+      - name: Verify files
+        working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
+        script: shasum -a 256 -c SHA256SUMS
+      - name: swift build (macOS)
+        working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          swift build 2>&1 | tee build-macos.log
+      - name: swift test (macOS)
+        working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          swift test 2>&1 | tee test-macos.log
+      - name: Compile for iOS Simulator
+        working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          xcodebuild -list | tee schemes.log
+          xcodebuild build-for-testing \
+            -scheme IPAOSBrowserEngine-Package \
+            -destination 'generic/platform=iOS Simulator' 2>&1 | tee build-ios.log
+      - name: Test on iOS Simulator
+        working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available | grep iPhone | head -1 | sed -E 's/^ *([^(]*) \(.*/\1/' | xargs)
+          echo "Устройство: $DEVICE"
+          xcodebuild test \
+            -scheme IPAOSBrowserEngine-Package \
+            -destination "platform=iOS Simulator,name=$DEVICE" 2>&1 | tee test-ios.log
+    artifacts:
+      - IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine/*.log
