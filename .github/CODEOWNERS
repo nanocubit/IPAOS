@@ -1,0 +1,16 @@
+# CODEOWNERS — mechanical protection for the frozen CFE-1 v1 contract.
+#
+# Any change to the fingerprint lock (and to the compatibility rules it
+# enforces) requires review by the repository owner. Combined with
+# branch protection on main (require review from Code Owners), this
+# makes it impossible to change a locked vector and its control
+# fingerprint in the same unreviewed commit.
+#
+# Versioning rule: CFE-1 is an immutable encoding contract.
+# Adding new test vectors is allowed; changing the representation of
+# existing vectors requires a new contract version (CFE-2). Historical
+# canonical bytes and fingerprints are never recomputed automatically.
+
+/IPAOS-CFE1/Compatibility/ @nanocubit
+/IPAOS-CFE1/Tests/IPAOSCoreTests/TestVectors/fingerprint-v1.json @nanocubit
+/IPAOS-CFE1/Reference/cfe1_reference.py @nanocubit
