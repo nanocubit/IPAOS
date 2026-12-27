@@ -3,6 +3,7 @@
 # Workflow 1: iOS Simulator build.
 # Workflow 2: AXFreefallA4 build, tests, concurrency diagnostic,
 #             SHA-256 manifest, ZIP packaging and verification.
+# Workflow 3: CFE-1 canonical encoding verification package (IPAOS-CFE1/).
 #
 # IMPORTANT:
 # - Expected XCTest count: 48.
@@ -474,3 +475,27 @@ workflows:
 
       # CI evidence and diagnostic reports.
       - artifacts/AXFreefallA4-reports/**
+
+
+  # ============================================================
+  # WORKFLOW 3 — CFE-1 (IPAOS-CFE1)
+  # ============================================================
+
+  cfe1-macos:
+    name: CFE-1 macOS verification
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    working_directory: IPAOS-CFE1
+    environment:
+      xcode: latest
+    scripts:
+      - name: Python reference
+        script: python3 Reference/cfe1_reference.py Tests/IPAOSCoreTests/TestVectors/fingerprint-v1.json
+      - name: Toolchain versions
+        script: |
+          swift --version
+          python3 --version
+      - name: Manifest
+        script: swift package dump-package > /dev/null
+      - name: Swift tests
+        script: swift test
