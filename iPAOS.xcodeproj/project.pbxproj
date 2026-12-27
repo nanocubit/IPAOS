@@ -33,6 +33,41 @@
             fileRef = B10000000000000000000007 /* EventLedger.swift */;
         };
 
+        A10000000000000000000006 /* BrowserAddressResolver.swift in Sources */ = {
+            isa = PBXBuildFile;
+            fileRef = B10000000000000000000008 /* BrowserAddressResolver.swift */;
+        };
+
+        A10000000000000000000007 /* BrowserTabModel.swift in Sources */ = {
+            isa = PBXBuildFile;
+            fileRef = B10000000000000000000009 /* BrowserTabModel.swift */;
+        };
+
+        A10000000000000000000008 /* BrowserViewModel.swift in Sources */ = {
+            isa = PBXBuildFile;
+            fileRef = B10000000000000000000010 /* BrowserViewModel.swift */;
+        };
+
+        A10000000000000000000009 /* IPAOSBrowserEngine in Frameworks */ = {
+            isa = PBXBuildFile;
+            productRef = A20000000000000000000004 /* IPAOSBrowserEngine */;
+        };
+
+        A10000000000000000000010 /* BrowserAddressResolverTests.swift in Sources */ = {
+            isa = PBXBuildFile;
+            fileRef = B10000000000000000000011 /* BrowserAddressResolverTests.swift */;
+        };
+
+        A10000000000000000000011 /* IPAOSBrowserEngine in Frameworks */ = {
+            isa = PBXBuildFile;
+            productRef = A20000000000000000000005 /* IPAOSBrowserEngine */;
+        };
+
+        A10000000000000000000012 /* XCTest.framework in Frameworks */ = {
+            isa = PBXBuildFile;
+            fileRef = B10000000000000000000013 /* XCTest.framework */;
+        };
+
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -87,6 +122,50 @@
             sourceTree = "<group>";
         };
 
+        B10000000000000000000008 /* BrowserAddressResolver.swift */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = BrowserAddressResolver.swift;
+            sourceTree = "<group>";
+        };
+
+        B10000000000000000000009 /* BrowserTabModel.swift */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = BrowserTabModel.swift;
+            sourceTree = "<group>";
+        };
+
+        B10000000000000000000010 /* BrowserViewModel.swift */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = BrowserViewModel.swift;
+            sourceTree = "<group>";
+        };
+
+        B10000000000000000000011 /* BrowserAddressResolverTests.swift */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = BrowserAddressResolverTests.swift;
+            sourceTree = "<group>";
+        };
+
+        B10000000000000000000012 /* iPAOSTests.xctest */ = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.cfbundle;
+            includeInIndex = 0;
+            path = iPAOSTests.xctest;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+
+        B10000000000000000000013 /* XCTest.framework */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = wrapper.framework;
+            name = XCTest.framework;
+            path = Developer/Library/Frameworks/XCTest.framework;
+            sourceTree = SDKROOT;
+        };
+
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -94,7 +173,19 @@
         C10000000000000000000001 /* Frameworks */ = {
             isa = PBXFrameworksBuildPhase;
             buildActionMask = 2147483647;
-            files = ();
+            files = (
+                A10000000000000000000009 /* IPAOSBrowserEngine in Frameworks */,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+
+        C10000000000000000000004 /* Tests Frameworks */ = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                A10000000000000000000011 /* IPAOSBrowserEngine in Frameworks */,
+                A10000000000000000000012 /* XCTest.framework in Frameworks */,
+            );
             runOnlyForDeploymentPostprocessing = 0;
         };
 
@@ -107,6 +198,7 @@
             children = (
                 D10000000000000000000002 /* iPAOS */,
                 D10000000000000000000004 /* Products */,
+                D10000000000000000000007 /* Frameworks */,
             );
             sourceTree = "<group>";
         };
@@ -118,6 +210,7 @@
             children = (
                 D10000000000000000000003 /* App */,
                 D10000000000000000000005 /* Core */,
+                D10000000000000000000006 /* Browser */,
                 B10000000000000000000005 /* Info.plist */,
             );
         };
@@ -143,12 +236,34 @@
             );
         };
 
+        D10000000000000000000006 /* Browser */ = {
+            isa = PBXGroup;
+            path = Browser;
+            sourceTree = "<group>";
+            children = (
+                B10000000000000000000008 /* BrowserAddressResolver.swift */,
+                B10000000000000000000009 /* BrowserTabModel.swift */,
+                B10000000000000000000010 /* BrowserViewModel.swift */,
+                B10000000000000000000011 /* BrowserAddressResolverTests.swift */,
+            );
+        };
+
+        D10000000000000000000007 /* Frameworks */ = {
+            isa = PBXGroup;
+            children = (
+                B10000000000000000000013 /* XCTest.framework */,
+            );
+            name = Frameworks;
+            sourceTree = "<group>";
+        };
+
         D10000000000000000000004 /* Products */ = {
             isa = PBXGroup;
             name = Products;
             sourceTree = "<group>";
             children = (
                 B10000000000000000000006 /* iPAOS.app */,
+                B10000000000000000000012 /* iPAOSTests.xctest */,
             );
         };
 
@@ -174,6 +289,30 @@
             productName = iPAOS;
             productReference = B10000000000000000000006 /* iPAOS.app */;
             productType = "com.apple.product-type.application";
+            packageProductDependencies = (
+                A20000000000000000000004 /* IPAOSBrowserEngine */,
+            );
+        };
+
+        E10000000000000000000003 /* iPAOSTests */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = F10000000000000000000003 /* Build configuration list for PBXNativeTarget "iPAOSTests" */;
+            buildPhases = (
+                C10000000000000000000005 /* Tests Sources */,
+                C10000000000000000000004 /* Tests Frameworks */,
+                C10000000000000000000006 /* Tests Resources */,
+            );
+            buildRules = ();
+            dependencies = (
+                A20000000000000000000001 /* PBXTargetDependency */,
+            );
+            name = iPAOSTests;
+            packageProductDependencies = (
+                A20000000000000000000005 /* IPAOSBrowserEngine */,
+            );
+            productName = iPAOSTests;
+            productReference = B10000000000000000000012 /* iPAOSTests.xctest */;
+            productType = "com.apple.product-type.bundle.unit-test";
         };
 
 /* End PBXNativeTarget section */
@@ -190,6 +329,10 @@
                 TargetAttributes = {
                     E10000000000000000000001 = {
                         CreatedOnToolsVersion = 16.0;
+                    };
+                    E10000000000000000000003 = {
+                        CreatedOnToolsVersion = 16.0;
+                        TestTargetID = E10000000000000000000001;
                     };
                 };
             };
@@ -212,6 +355,10 @@
 
             targets = (
                 E10000000000000000000001 /* iPAOS */,
+                E10000000000000000000003 /* iPAOSTests */,
+            );
+            packageReferences = (
+                A20000000000000000000003 /* XCLocalSwiftPackageReference "IPAOSBrowserEngine" */,
             );
         };
 
@@ -220,6 +367,22 @@
 /* Begin PBXResourcesBuildPhase section */
 
         C10000000000000000000003 /* Resources */ = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+
+        C10000000000000000000005 /* Tests Sources */ = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                A10000000000000000000010 /* BrowserAddressResolverTests.swift in Sources */,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+
+        C10000000000000000000006 /* Tests Resources */ = {
             isa = PBXResourcesBuildPhase;
             buildActionMask = 2147483647;
             files = ();
@@ -240,6 +403,9 @@
                 A10000000000000000000003 /* Provider.swift in Sources */,
                 A10000000000000000000004 /* AgentRuntime.swift in Sources */,
                 A10000000000000000000005 /* EventLedger.swift in Sources */,
+                A10000000000000000000006 /* BrowserAddressResolver.swift in Sources */,
+                A10000000000000000000007 /* BrowserTabModel.swift in Sources */,
+                A10000000000000000000008 /* BrowserViewModel.swift in Sources */,
             );
 
             runOnlyForDeploymentPostprocessing = 0;
@@ -341,6 +507,41 @@
             name = Release;
         };
 
+        F20000000000000000000005 /* Debug test target */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                BUNDLE_LOADER = "$(TEST_HOST)";
+                ENABLE_TESTABILITY = YES;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.example.ipaos.tests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iPAOS.app/iPAOS";
+            };
+            name = Debug;
+        };
+
+        F20000000000000000000006 /* Release test target */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                BUNDLE_LOADER = "$(TEST_HOST)";
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.example.ipaos.tests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iPAOS.app/iPAOS";
+            };
+            name = Release;
+        };
+
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -369,7 +570,64 @@
             defaultConfigurationName = Release;
         };
 
+        F10000000000000000000003 /* Build configuration list for PBXNativeTarget "iPAOSTests" */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (
+                F20000000000000000000005 /* Debug test target */,
+                F20000000000000000000006 /* Release test target */,
+            );
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+
 /* End XCConfigurationList section */
+
+/* Begin PBXTargetDependency section */
+
+        A20000000000000000000001 /* PBXTargetDependency */ = {
+            isa = PBXTargetDependency;
+            target = E10000000000000000000001 /* iPAOS */;
+            targetProxy = A20000000000000000000002 /* PBXContainerItemProxy */;
+        };
+
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+
+        A20000000000000000000002 /* PBXContainerItemProxy */ = {
+            isa = PBXContainerItemProxy;
+            containerPortal = E10000000000000000000002 /* Project object */;
+            proxyType = 1;
+            remoteGlobalIDString = E10000000000000000000001;
+            remoteInfo = iPAOS;
+        };
+
+/* End PBXContainerItemProxy section */
+
+/* Begin XCLocalSwiftPackageReference section */
+
+        A20000000000000000000003 /* XCLocalSwiftPackageReference "IPAOSBrowserEngine" */ = {
+            isa = XCLocalSwiftPackageReference;
+            relativePath = "IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine";
+        };
+
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+
+        A20000000000000000000004 /* IPAOSBrowserEngine */ = {
+            isa = XCSwiftPackageProductDependency;
+            package = A20000000000000000000003 /* XCLocalSwiftPackageReference "IPAOSBrowserEngine" */;
+            productName = IPAOSBrowserEngine;
+        };
+
+        A20000000000000000000005 /* IPAOSBrowserEngine */ = {
+            isa = XCSwiftPackageProductDependency;
+            package = A20000000000000000000003 /* XCLocalSwiftPackageReference "IPAOSBrowserEngine" */;
+            productName = IPAOSBrowserEngine;
+        };
+
+/* End XCSwiftPackageProductDependency section */
 
     };
 

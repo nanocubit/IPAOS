@@ -1,14 +1,19 @@
-# iPAOS + AXFreefallA4 CI
+# iPAOS + AXFreefallA4 + CFE-1 + Browser Engine CI
 #
-# Workflow 1: iOS Simulator build.
+# Workflow 1: iPAOS package verification and iOS Simulator build.
 # Workflow 2: AXFreefallA4 build, tests, concurrency diagnostic,
 #             SHA-256 manifest, ZIP packaging and verification.
 # Workflow 3: CFE-1 canonical encoding verification package (IPAOS-CFE1/).
+# Workflow 4: IPAOSBrowserEngine B1 macOS and iOS Simulator tests.
+# Workflow 5: IPAOSBrowserEngine mutation testing.
 #
 # IMPORTANT:
 # - Expected XCTest count: 48.
 # - Unsigned iOS build does not produce an installable IPA.
 # - CI results do not prove runtime behavior of the original Freefall project.
+# - Package build/tests and Simulator build/tests are separate evidence.
+# - iPAOS compilation does not prove browser runtime behavior.
+# - CI success does not prove all real-world WebKit behavior.
 
 workflows:
 
@@ -17,7 +22,7 @@ workflows:
   # ============================================================
 
   ios-ipaos:
-    name: iPAOS iOS Simulator build
+    name: iPAOS package verification + iOS Simulator build
     max_build_duration: 30
     instance_type: mac_mini_m2
 
@@ -43,25 +48,72 @@ workflows:
       - name: Show toolchain and project targets
         script: |
           set -euo pipefail
-
+          LOG_DIR="$CM_BUILD_DIR/build/iPAOS-logs"
+          mkdir -p "$LOG_DIR"
+          pwd
+          git status --short
+          git rev-parse HEAD
           xcodebuild -version
-          xcodebuild -list -project iPAOS.xcodeproj
+          swift --version
+          test -f iPAOS.xcodeproj/project.pbxproj
+          xcodebuild -list -project iPAOS.xcodeproj \
+            2>&1 | tee "$LOG_DIR/XCODE_PROJECT_TARGETS.log"
+
+      - name: Verify IPAOSBrowserEngine Swift Package
+        script: |
+          set -euo pipefail
+          PACKAGE_DIR="$CM_BUILD_DIR/IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine"
+          LOG_DIR="$CM_BUILD_DIR/build/iPAOS-logs"
+          mkdir -p "$LOG_DIR"
+          test -f "$PACKAGE_DIR/Package.swift"
+          echo "Browser Engine package: $PACKAGE_DIR"
+          swift package dump-package \
+            --package-path "$PACKAGE_DIR" \
+            > "$LOG_DIR/browser-engine-package.json"
+          swift build \
+            --package-path "$PACKAGE_DIR" \
+            2>&1 | tee "$LOG_DIR/BROWSER_ENGINE_BUILD.log"
+          swift test \
+            --package-path "$PACKAGE_DIR" \
+            2>&1 | tee "$LOG_DIR/BROWSER_ENGINE_TEST.log"
+
+      - name: Resolve iPAOS package dependencies
+        script: |
+          set -euo pipefail
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project iPAOS.xcodeproj \
+            -scheme iPAOS
 
       - name: Compile for iOS Simulator
         script: |
           set -euo pipefail
-
+          DERIVED_DATA="$CM_BUILD_DIR/build/iPAOS-DerivedData"
+          LOG_DIR="$CM_BUILD_DIR/build/iPAOS-logs"
+          mkdir -p "$LOG_DIR"
+          set +e
           xcodebuild \
             -project iPAOS.xcodeproj \
             -scheme iPAOS \
             -sdk iphonesimulator \
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$DERIVED_DATA" \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            build \
+            2>&1 | tee "$LOG_DIR/IOS_SIMULATOR_BUILD.log"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "$BUILD_STATUS" > "$LOG_DIR/BUILD_EXIT_CODE.txt"
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "iPAOS Simulator build failed."
+            exit "$BUILD_STATUS"
+          fi
+          echo "PASS: iPAOS Simulator build."
 
     artifacts:
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphonesimulator/*.app
+      - build/iPAOS-DerivedData/Build/Products/Debug-iphonesimulator/*.app
+      - build/iPAOS-logs/**
 
 
   # ============================================================
@@ -553,66 +605,155 @@ workflows:
         script: swift test
 
   browser-engine-b1:
-    name: IPAOSBrowserEngine B1 (UNVERIFIED)
+    name: IPAOSBrowserEngine B1 (macOS + iOS Simulator)
     instance_type: mac_mini_m2
     max_build_duration: 30
+
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: '*'
+          include: true
+          source: true
+        - pattern: main
+          include: true
+          source: false
+
     environment:
       xcode: latest
+
     scripts:
       - name: Toolchain
         script: |
+          set -euo pipefail
           xcodebuild -version
           swift --version
           python3 --version
-          xcrun simctl list devices available | head -40
+          xcrun simctl list devices available
+
       - name: Verify files
         working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
-        script: shasum -a 256 -c SHA256SUMS
-      - name: swift build (macOS)
+        script: |
+          set -euo pipefail
+          test -f Package.swift
+          test -f SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+
+      - name: Validate Swift Package manifest
         working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
         script: |
-          set -o pipefail
+          set -euo pipefail
+          swift package dump-package > package-manifest.json
+
+      - name: Swift build (macOS)
+        working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
+        script: |
+          set -euo pipefail
           swift build 2>&1 | tee build-macos.log
-      - name: swift test (macOS)
+
+      - name: Swift tests (macOS)
         working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
         script: |
-          set -o pipefail
+          set -euo pipefail
           swift test 2>&1 | tee test-macos.log
+
       - name: Compile for iOS Simulator
         working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
         script: |
-          set -o pipefail
+          set -euo pipefail
+          DERIVED_DATA="$CM_BUILD_DIR/build/BrowserEngine-iOS"
+          mkdir -p "$DERIVED_DATA"
           xcodebuild -list | tee schemes.log
+          set +e
           xcodebuild build-for-testing \
             -scheme IPAOSBrowserEngine \
-            -destination 'generic/platform=iOS Simulator' 2>&1 | tee build-ios.log
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build-ios.log
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            exit "$BUILD_STATUS"
+          fi
+
       - name: Test on iOS Simulator
         working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
         script: |
-          set -o pipefail
-          DEVICE=$(xcrun simctl list devices available | grep iPhone | head -1 | sed -E 's/^ *([^(]*) \(.*/\1/' | xargs)
-          echo "Устройство: $DEVICE"
+          set -euo pipefail
+          DERIVED_DATA="$CM_BUILD_DIR/build/BrowserEngine-iOS"
+          DEVICE_ID="$(
+            xcrun simctl list devices available -j \
+              | python3 -c '
+          import json
+          import sys
+          data = json.load(sys.stdin)
+          for devices in data["devices"].values():
+              for device in devices:
+                  if (
+                      device.get("isAvailable", False)
+                      and device.get("name", "").startswith("iPhone")
+                  ):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No available iPhone Simulator found.")
+          '
+          )"
+          echo "Simulator UDID: $DEVICE_ID"
+          set +e
           xcodebuild test \
             -scheme IPAOSBrowserEngine \
-            -destination "platform=iOS Simulator,name=$DEVICE" 2>&1 | tee test-ios.log
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee test-ios.log
+          TEST_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$TEST_STATUS" -ne 0 ]; then
+            exit "$TEST_STATUS"
+          fi
+
     artifacts:
       - IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine/*.log
+      - IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine/package-manifest.json
+      - build/BrowserEngine-iOS/Build/Products/**/*.app
+      - build/BrowserEngine-iOS/Logs/Test/**/*.xcresult
 
   browser-engine-mutation:
     name: IPAOSBrowserEngine mutation testing
     instance_type: mac_mini_m2
     max_build_duration: 45
+
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: '*'
+          include: true
+          source: true
+        - pattern: main
+          include: true
+          source: false
+
     environment:
       xcode: latest
+
     scripts:
       - name: Toolchain
         script: |
+          set -euo pipefail
           swift --version
           python3 --version
+
       - name: Mutation testing
         working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
         script: |
-          set -o pipefail
+          set -euo pipefail
+          test -f Scripts/mutate_validator.py
           python3 Scripts/mutate_validator.py 2>&1 | tee mutation.log
+
     artifacts:
       - IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine/mutation.log

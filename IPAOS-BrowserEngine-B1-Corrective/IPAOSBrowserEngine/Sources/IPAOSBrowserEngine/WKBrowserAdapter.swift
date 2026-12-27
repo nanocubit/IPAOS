@@ -1,10 +1,8 @@
-// BrowserAdapterState и BrowserAdapterError находятся в BrowserModels.swift.
+// BrowserAdapterState and BrowserAdapterError are declared in BrowserModels.swift.
 #if canImport(WebKit)
 import Foundation
 import WebKit
 
-/// Честная декларация: ничего из перечисленного не подтверждено испытаниями.
-/// Исполнитель действий (B2) не реализован. Фоновое исполнение не проверялось (BROWSER-10).
 public enum WKBrowserAdapterInfo {
     public static let capabilities = BrowserAdapterCapabilities(
         adapter: .wkWebView,
@@ -19,12 +17,12 @@ public enum WKBrowserAdapterInfo {
 
 @MainActor
 public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegate {
-    // MARK: Состояние
-
-    /// Публичен только для встраивания в интерфейс; тесты и внутренние операции используют швы ниже.
     public let webView: WKWebView
     public let tabID: BrowserTabID
-    public let sessionConfiguration: BrowserSessionConfiguration
+    public let session: BrowserSession
+    public var sessionConfiguration: BrowserSessionConfiguration {
+        session.configuration
+    }
 
     public private(set) var documentEpoch = DocumentEpoch(rawValue: 0)
     public private(set) var state: BrowserAdapterState = .live
@@ -33,45 +31,77 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     public private(set) var popupRequests: [URL] = []
     public private(set) var lastNavigationError: String?
 
-    /// Допустимый диапазон таймаута загрузки.
     public static let minLoadTimeout: Duration = .milliseconds(100)
     public static let maxLoadTimeout: Duration = .seconds(300)
 
-    private let taskID: String?
     private let loadTimeout: Duration
     private let clock: @MainActor () -> Date
-    private let isolatedWorld = WKContentWorld.world(name: "com.nanocubit.ipaos.browser.snapshot.v2")
-
-    /// Связывает текущую эпоху с реальным экземпляром документа (nonce страницы).
+    private let isolatedWorld = WKContentWorld.world(
+        name: "com.nanocubit.ipaos.browser.snapshot.v2")
     private var boundNonce: DocumentNonce?
 
     private struct PendingLoad {
         let id: UUID
+        let mode: BrowserNavigationMode
         let continuation: CheckedContinuation<Void, Error>
-        let timeout: Task<Void, Never>
+        let timeout: Task<Void, Never>?
     }
+
     private var pendingLoad: PendingLoad?
     private var activeNavigation: WKNavigation?
 
-    // Тестовые швы (доступны через @testable import).
     internal var testHookLoadRegistered: (@MainActor () -> Void)?
     internal var cancelScheduler: (@escaping @MainActor @Sendable () -> Void) -> Void = { work in
         Task { @MainActor in work() }
     }
 
     #if DEBUG
-    /// Имитирует пропажу колбэка didFinish (для проверки таймаута).
     internal var testSuppressFinish = false
     #endif
 
-    public var currentContext: BrowserTabContext? {
-        boundNonce.map { BrowserTabContext(tabID: tabID, documentEpoch: documentEpoch, documentNonce: $0) }
+    internal var usesSessionDataStoreForTesting: Bool {
+        webView.configuration.websiteDataStore === session.websiteDataStore
     }
 
-    // MARK: Создание
+    public var currentContext: BrowserTabContext? {
+        boundNonce.map {
+            BrowserTabContext(tabID: tabID, documentEpoch: documentEpoch, documentNonce: $0)
+        }
+    }
 
-    /// Профиль обязателен (значения по умолчанию нет). Для .personal требуется действующий grant на эту задачу.
     public init(
+        tabID: BrowserTabID = BrowserTabID(),
+        session: BrowserSession,
+        loadTimeout: Duration = .seconds(60),
+        clock: @escaping @MainActor () -> Date = { Date() }
+    ) throws {
+        guard loadTimeout >= Self.minLoadTimeout, loadTimeout <= Self.maxLoadTimeout else {
+            throw BrowserAdapterError.invalidLoadTimeout
+        }
+        try session.validate(at: clock())
+        self.tabID = tabID
+        self.session = session
+        self.loadTimeout = loadTimeout
+        self.clock = clock
+
+        let controller = WKUserContentController()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = session.websiteDataStore
+        configuration.userContentController = controller
+        self.webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+
+        controller.addUserScript(WKUserScript(
+            source: DOMSnapshotScript.installer,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true,
+            in: isolatedWorld))
+    }
+
+    /// Compatibility initializer. Use a shared BrowserSession for tabs in one session.
+    public convenience init(
         tabID: BrowserTabID = BrowserTabID(),
         configuration: BrowserSessionConfiguration,
         taskID: String? = nil,
@@ -81,33 +111,219 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         guard loadTimeout >= Self.minLoadTimeout, loadTimeout <= Self.maxLoadTimeout else {
             throw BrowserAdapterError.invalidLoadTimeout
         }
-        self.tabID = tabID
-        self.sessionConfiguration = configuration
-        self.taskID = taskID
-        self.loadTimeout = loadTimeout
-        self.clock = clock
-
-        let controller = WKUserContentController()
-        let wkConfiguration = WKWebViewConfiguration()
-        wkConfiguration.websiteDataStore = try configuration.makeDataStore(taskID: taskID, now: clock())
-        wkConfiguration.userContentController = controller
-        self.webView = WKWebView(frame: .zero, configuration: wkConfiguration)
-        super.init()
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-
-        // Фреймы пока не поддержаны: скрипт ставится только в главный фрейм.
-        controller.addUserScript(WKUserScript(
-            source: DOMSnapshotScript.installer,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: true,
-            in: isolatedWorld))
+        let session = try BrowserSession(
+            configuration: configuration,
+            taskID: taskID,
+            clock: clock)
+        try self.init(
+            tabID: tabID,
+            session: session,
+            loadTimeout: loadTimeout,
+            clock: clock)
     }
 
-    // MARK: Привилегированные операции
+    private func requireUsable() throws {
+        switch state {
+        case .closed:
+            throw BrowserAdapterError.adapterClosed
+        case .processTerminated:
+            throw BrowserAdapterError.processTerminated
+        case .epochExhausted:
+            throw BrowserAdapterError.epochExhausted
+        case .grantInvalid:
+            throw BrowserAdapterError.grantInvalid
+        case .live:
+            break
+        }
 
-    /// Любая операция, использующая сессию, проходит через эту обёртку: проверка до и после.
-    /// Будущий исполнитель действий (B2) обязан пользоваться ею же.
+        do {
+            try session.validate(at: clock())
+        } catch {
+            state = .grantInvalid
+            throw BrowserAdapterError.grantInvalid
+        }
+    }
+
+    private func usableOrFailPending() -> Bool {
+        do {
+            try requireUsable()
+            return true
+        } catch {
+            if let id = pendingLoad?.id {
+                cancelLoad(id: id, error: error)
+            }
+            return false
+        }
+    }
+
+    public func close() {
+        guard state != .closed else { return }
+        state = .closed
+
+        if let id = pendingLoad?.id {
+            cancelLoad(id: id, error: BrowserAdapterError.adapterClosed)
+        } else if webView.isLoading {
+            webView.stopLoading()
+        }
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.configuration.userContentController.removeAllUserScripts()
+        boundNonce = nil
+        activeNavigation = nil
+    }
+
+    private func advanceEpoch() {
+        boundNonce = nil
+        if let next = documentEpoch.successor() {
+            documentEpoch = next
+        } else {
+            state = .epochExhausted
+        }
+    }
+
+    public func navigate(to url: URL, mode: BrowserNavigationMode = .agent) async throws {
+        if state == .processTerminated {
+            state = .live
+        }
+        try await privileged {
+            guard BrowserURLPolicy.isAllowed(url) else {
+                throw BrowserAdapterError.unsupportedURLScheme
+            }
+            try await performLoad(mode: mode) {
+                self.webView.load(URLRequest(url: url))
+            }
+        }
+    }
+
+    public func loadHTMLString(
+        _ html: String,
+        baseURL: URL? = nil,
+        mode: BrowserNavigationMode = .agent
+    ) async throws {
+        try await privileged {
+            if let baseURL, !BrowserURLPolicy.isAllowed(baseURL) {
+                throw BrowserAdapterError.unsupportedURLScheme
+            }
+            try await performLoad(mode: mode) {
+                self.webView.loadHTMLString(html, baseURL: baseURL)
+            }
+        }
+    }
+
+    public func reload(mode: BrowserNavigationMode = .agent) async throws {
+        if state == .processTerminated {
+            state = .live
+        }
+        try await privileged {
+            try await performLoad(mode: mode) {
+                self.webView.reload()
+            }
+        }
+    }
+
+    public func recoverByReloading(mode: BrowserNavigationMode = .agent) async throws {
+        guard state == .processTerminated else {
+            try requireUsable()
+            return
+        }
+        state = .live
+        do {
+            try await privileged {
+                try await performLoad(mode: mode) {
+                    self.webView.reload()
+                }
+            }
+        } catch {
+            if state == .live {
+                state = .processTerminated
+            }
+            throw error
+        }
+    }
+
+    public func cancelNavigation() {
+        if let id = pendingLoad?.id {
+            cancelLoad(id: id, error: CancellationError())
+        } else if webView.isLoading {
+            webView.stopLoading()
+        }
+    }
+
+    private func performLoad(
+        mode: BrowserNavigationMode,
+        _ start: () -> WKNavigation?
+    ) async throws {
+        try requireUsable()
+        guard pendingLoad == nil else {
+            throw BrowserAdapterError.navigationInProgress
+        }
+
+        let loadID = UUID()
+        let schedule = cancelScheduler
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let timeout: Task<Void, Never>?
+                switch mode {
+                case .user:
+                    timeout = nil
+                case .agent:
+                    timeout = Task { [loadTimeout] in
+                        try? await Task.sleep(for: loadTimeout)
+                        guard !Task.isCancelled else { return }
+                        self.cancelLoad(
+                            id: loadID,
+                            error: BrowserAdapterError.navigationTimedOut)
+                    }
+                }
+
+                pendingLoad = PendingLoad(
+                    id: loadID,
+                    mode: mode,
+                    continuation: continuation,
+                    timeout: timeout)
+                activeNavigation = start()
+                testHookLoadRegistered?()
+                if activeNavigation == nil {
+                    finishLoad(id: loadID, .failure(BrowserAdapterError.navigationRejected))
+                } else if Task.isCancelled {
+                    cancelLoad(id: loadID, error: CancellationError())
+                }
+            }
+        } onCancel: {
+            schedule {
+                self.cancelLoad(id: loadID, error: CancellationError())
+            }
+        }
+    }
+
+    private func cancelLoad(id: UUID, error: Error) {
+        guard pendingLoad?.id == id else { return }
+        if webView.isLoading {
+            webView.stopLoading()
+        }
+        finishLoad(id: id, .failure(error))
+    }
+
+    private func finishLoad(id: UUID, _ result: Result<Void, Error>) {
+        guard let pending = pendingLoad, pending.id == id else { return }
+        pending.timeout?.cancel()
+        pendingLoad = nil
+        activeNavigation = nil
+        pending.continuation.resume(with: result)
+    }
+
+    @discardableResult
+    public func goBack() -> Bool {
+        guard (try? requireUsable()) != nil, webView.canGoBack else { return false }
+        return webView.goBack() != nil
+    }
+
+    @discardableResult
+    public func goForward() -> Bool {
+        guard (try? requireUsable()) != nil, webView.canGoForward else { return false }
+        return webView.goForward() != nil
+    }
+
     private func privileged<T>(_ body: () async throws -> T) async throws -> T {
         try requireUsable()
         let result = try await body()
@@ -115,114 +331,18 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         return result
     }
 
-    private func requireUsable() throws {
-        do { try sessionConfiguration.validate(forTaskID: taskID, at: clock()) }
-        catch { state = .grantInvalid }      // доступ прекращён; данные хранилища не удаляются
-        switch state {
-        case .live: return
-        case .processTerminated: throw BrowserAdapterError.processTerminated
-        case .epochExhausted: throw BrowserAdapterError.epochExhausted
-        case .grantInvalid: throw BrowserAdapterError.grantInvalid
-        }
-    }
-
-    /// Отзыв доступа относится ко всей сессии, а не к одной навигации: ожидающая загрузка завершается ошибкой сразу.
-    private func usableOrFailPending() -> Bool {
-        do { try requireUsable(); return true }
-        catch {
-            if let id = pendingLoad?.id { cancelLoad(id: id, error: error) }
-            return false
-        }
-    }
-
-    private func advanceEpoch() {
-        boundNonce = nil
-        if let next = documentEpoch.successor() { documentEpoch = next } else { state = .epochExhausted }
-    }
-
-    // MARK: Навигация
-
-    public func navigate(to url: URL) async throws {
-        try await privileged {
-            guard BrowserURLPolicy.isAllowed(url) else { throw BrowserAdapterError.unsupportedURLScheme }
-            try await performLoad { self.webView.load(URLRequest(url: url)) }
-        }
-    }
-
-    public func loadHTMLString(_ html: String, baseURL: URL? = nil) async throws {
-        try await privileged {
-            if let baseURL, !BrowserURLPolicy.isAllowed(baseURL) { throw BrowserAdapterError.unsupportedURLScheme }
-            try await performLoad { self.webView.loadHTMLString(html, baseURL: baseURL) }
-        }
-    }
-
-    /// После гибели Web Content Process: перезагрузка создаёт процесс заново; эпоха сменится на commit.
-    /// Использует общий механизм загрузки: ожидание завершения, таймаут, идентификатор, отмена.
-    /// Возвращается после завершения перезагрузки; при неудаче сессия остаётся в состоянии .processTerminated.
-    public func recoverByReloading() async throws {
-        guard state == .processTerminated else { return }
-        state = .live
-        do {
-            try await privileged { try await performLoad { self.webView.reload() } }
-        } catch {
-            if state == .live { state = .processTerminated }
-            throw error
-        }
-    }
-
-    private func performLoad(_ start: () -> WKNavigation?) async throws {
-        guard pendingLoad == nil else { throw BrowserAdapterError.navigationInProgress }
-        let loadID = UUID()
-        let schedule = cancelScheduler
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-                let timeout = Task { [loadTimeout] in
-                    try? await Task.sleep(for: loadTimeout)
-                    guard !Task.isCancelled else { return }
-                    self.cancelLoad(id: loadID, error: BrowserAdapterError.navigationTimedOut)
-                }
-                pendingLoad = PendingLoad(id: loadID, continuation: c, timeout: timeout)
-                activeNavigation = start()
-                testHookLoadRegistered?()
-                if activeNavigation == nil {
-                    finishLoad(id: loadID, .failure(BrowserAdapterError.navigationRejected))
-                } else if Task.isCancelled {          // отмена пришла до регистрации
-                    cancelLoad(id: loadID, error: CancellationError())
-                }
-            }
-        } onCancel: {
-            schedule { self.cancelLoad(id: loadID, error: CancellationError()) }
-        }
-    }
-
-    /// Отложенная отмена действует только на ту загрузку, для которой создана.
-    private func cancelLoad(id: UUID, error: Error) {
-        guard pendingLoad?.id == id else { return }
-        if webView.isLoading { webView.stopLoading() }
-        finishLoad(id: id, .failure(error))
-    }
-
-    private func finishLoad(id: UUID, _ result: Result<Void, Error>) {
-        guard let pending = pendingLoad, pending.id == id else { return }
-        pending.timeout.cancel()
-        pendingLoad = nil
-        activeNavigation = nil
-        pending.continuation.resume(with: result)
-    }
-
-    // MARK: Снимок и проверка элемента
-
     public func takeSnapshot() async throws -> BrowserSnapshot {
         try await privileged {
             let before = documentEpoch
             let snapshotID = SnapshotID()
             let json = try await fetchSnapshotJSON(snapshotID)
             try requireUsable()
-            guard documentEpoch == before else { throw BrowserAdapterError.navigationRaced }
+            guard documentEpoch == before else {
+                throw BrowserAdapterError.navigationRaced
+            }
             let payload = try BrowserSnapshotPayload.decode(json)
             let nonce = DocumentNonce(rawValue: payload.documentNonce)
             if let bound = boundNonce, bound != nonce {
-                // Документ заменился без замеченного commit: эпоха была догадкой Swift, nonce — факт.
                 advanceEpoch()
                 throw BrowserAdapterError.documentReplaced
             }
@@ -231,13 +351,14 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         }
     }
 
-    /// Только чтение: состояние элемента на странице. Это ещё НЕ исполнитель действий (B2).
     public func probe(_ target: ValidatedTarget) async throws -> LiveElementProbe {
         try await privileged {
             let before = documentEpoch
             guard target.reference.tabID == tabID,
                   target.reference.documentEpoch == before,
-                  target.documentNonce == boundNonce else { throw BrowserAdapterError.staleTarget }
+                  target.documentNonce == boundNonce else {
+                throw BrowserAdapterError.staleTarget
+            }
             let json = try await callPageScript(
                 "return globalThis.__ipaosProbe ? globalThis.__ipaosProbe(snapshotId, localId) : null;",
                 arguments: [
@@ -245,7 +366,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
                     "localId": target.reference.localID.rawValue
                 ])
             try requireUsable()
-            guard documentEpoch == before else { throw BrowserAdapterError.navigationRaced }
+            guard documentEpoch == before else {
+                throw BrowserAdapterError.navigationRaced
+            }
             guard let result = try? JSONDecoder().decode(LiveElementProbe.self, from: json) else {
                 throw BrowserAdapterError.invalidSnapshotPayload
             }
@@ -263,60 +386,100 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
             arguments: ["snapshotId": id.rawValue.uuidString])
     }
 
-    /// Единственная точка вызова скрипта в изолированном мире. Аргументы передаются как значения,
-    /// строки JavaScript не собираются конкатенацией.
     private func callPageScript(_ body: String, arguments: [String: Any]) async throws -> Data {
         let guarded = """
         if (globalThis.__ipaosInstallError) return "ERR:" + globalThis.__ipaosInstallError;
         \(body)
         """
         let raw = try await webView.callAsyncJavaScript(
-            guarded, arguments: arguments, in: nil, contentWorld: isolatedWorld)
-        guard let text = raw as? String else { throw BrowserAdapterError.snapshotScriptUnavailable }
+            guarded,
+            arguments: arguments,
+            in: nil,
+            contentWorld: isolatedWorld)
+        guard let text = raw as? String else {
+            throw BrowserAdapterError.snapshotScriptUnavailable
+        }
         if text.hasPrefix("ERR:") {
             throw BrowserAdapterError.snapshotScriptInstallFailed(String(text.dropFirst(4)))
         }
         return Data(text.utf8)
     }
 
-    // MARK: WKNavigationDelegate
+    #if DEBUG
+    internal func rawSnapshotJSONForTesting() async throws -> Data {
+        try await fetchSnapshotJSON(SnapshotID())
+    }
 
-    /// Эпоха продвигается на КАЖДЫЙ commit, кто бы его ни инициировал (ссылка, скрипт страницы, наша загрузка).
-    /// Идентичность навигации ограничивает только завершение нашей ожидающей загрузки.
+    internal func simulateProcessTerminationForTesting() {
+        webViewWebContentProcessDidTerminate(webView)
+    }
+
+    internal func evaluateInPageWorldForTesting(_ js: String) async throws {
+        _ = try await webView.evaluateJavaScript(js, in: nil, in: .page)
+    }
+    #endif
+
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard state != .closed else { return }
         lastCommittedURL = webView.url
         advanceEpoch()
-        if state == .epochExhausted, navigation === activeNavigation, let id = pendingLoad?.id {
-            finishLoad(id: id, .failure(BrowserAdapterError.epochExhausted))
+        guard navigation === activeNavigation, let pending = pendingLoad else { return }
+        if state == .epochExhausted {
+            finishLoad(id: pending.id, .failure(BrowserAdapterError.epochExhausted))
+        } else if pending.mode == .user {
+            finishLoad(id: pending.id, .success(()))
         }
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard state != .closed else { return }
         #if DEBUG
         guard !testSuppressFinish else { return }
         #endif
-        guard navigation === activeNavigation, let id = pendingLoad?.id else { return }
-        do { try requireUsable(); finishLoad(id: id, .success(())) }
-        catch { finishLoad(id: id, .failure(error)) }
+        guard navigation === activeNavigation,
+              let pending = pendingLoad,
+              pending.mode == .agent else {
+            return
+        }
+        do {
+            try requireUsable()
+            finishLoad(id: pending.id, .success(()))
+        } catch {
+            finishLoad(id: pending.id, .failure(error))
+        }
     }
 
-    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    public func webView(
+        _ webView: WKWebView,
+        didFail navigation: WKNavigation!,
+        withError error: Error
+    ) {
+        guard state != .closed else { return }
         lastNavigationError = error.localizedDescription
         guard navigation === activeNavigation, let id = pendingLoad?.id else { return }
         finishLoad(id: id, .failure(error))
     }
 
-    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    public func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: Error
+    ) {
+        guard state != .closed else { return }
         lastNavigationError = error.localizedDescription
         guard navigation === activeNavigation, let id = pendingLoad?.id else { return }
         finishLoad(id: id, .failure(error))
     }
 
-    /// Дополнительная страховка, НЕ граница безопасности: webView.url в этот момент может не отражать целевой адрес редиректа.
-    /// Основные границы: политика действий и политика ответа. Поведение цепочек серверных редиректов не проверено (Unresolved).
-    public func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+    public func webView(
+        _ webView: WKWebView,
+        didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!
+    ) {
+        guard state != .closed else { return }
         guard !BrowserURLPolicy.isAllowed(webView.url) else { return }
-        if let url = webView.url { blockedNavigations.append(url) }
+        if let url = webView.url {
+            blockedNavigations.append(url)
+        }
         webView.stopLoading()
         if navigation === activeNavigation, let id = pendingLoad?.id {
             finishLoad(id: id, .failure(BrowserAdapterError.blockedByPolicy))
@@ -324,59 +487,53 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard state != .closed else { return }
         state = .processTerminated
         advanceEpoch()
-        // Гибель процесса законно относится к любой ожидающей загрузке.
-        if let id = pendingLoad?.id { finishLoad(id: id, .failure(BrowserAdapterError.processTerminated)) }
+        if let id = pendingLoad?.id {
+            finishLoad(id: id, .failure(BrowserAdapterError.processTerminated))
+        }
     }
 
-    /// Политика действий: только разрешённые схемы и только при действующем доступе.
-    /// У действия нет WKNavigation, поэтому ожидающую загрузку здесь не завершаем:
-    /// её завершат колбэки с идентичностью или таймаут.
-    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction
+    ) async -> WKNavigationActionPolicy {
         guard usableOrFailPending() else { return .cancel }
         let url = navigationAction.request.url
         if BrowserURLPolicy.isAllowed(url) { return .allow }
-        if let url { blockedNavigations.append(url) }
+        if let url {
+            blockedNavigations.append(url)
+        }
         return .cancel
     }
 
-    /// Вторая граница: URL ответа и возможность показать тип содержимого (загрузки файлов в v0.1 не поддерживаются).
-    /// Риск первого запуска: если для loadHTMLString response.url окажется nil, тесты упадут. Это нужно заметить, а не обходить.
-    public func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        guard usableOrFailPending() else { return .cancel }       // доступ мог быть отозван, пока шёл запрос
-        guard BrowserURLPolicy.isAllowed(navigationResponse.response.url), navigationResponse.canShowMIMEType else {
-            if let url = navigationResponse.response.url { blockedNavigations.append(url) }
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse
+    ) async -> WKNavigationResponsePolicy {
+        guard usableOrFailPending() else { return .cancel }
+        guard BrowserURLPolicy.isAllowed(navigationResponse.response.url),
+              navigationResponse.canShowMIMEType else {
+            if let url = navigationResponse.response.url {
+                blockedNavigations.append(url)
+            }
             return .cancel
         }
         return .allow
     }
 
-    // MARK: WKUIDelegate
-
-    /// target=_blank / window.open: пока только фиксируем запрос и НЕ создаём вкладку.
-    /// Unresolved: OAuth-входы через popup требуют сохранения opener и отдельной проверки.
     public func webView(
-        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url, BrowserURLPolicy.isAllowed(url) { popupRequests.append(url) }
+        guard state != .closed else { return nil }
+        if let url = navigationAction.request.url, BrowserURLPolicy.isAllowed(url) {
+            popupRequests.append(url)
+        }
         return nil
     }
-
-    // MARK: Тестовые швы
-
-    #if DEBUG
-    internal func rawSnapshotJSONForTesting() async throws -> Data {
-        try await fetchSnapshotJSON(SnapshotID())
-    }
-
-    /// Имитирует вызов делегата о гибели процесса; настоящую гибель Web Content Process не воспроизводит.
-    internal func simulateProcessTerminationForTesting() { webViewWebContentProcessDidTerminate(webView) }
-
-    internal func evaluateInPageWorldForTesting(_ js: String) async throws {
-        _ = try await webView.evaluateJavaScript(js, in: nil, in: .page)
-    }
-    #endif
 }
 #endif
