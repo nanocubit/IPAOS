@@ -38,7 +38,7 @@ public enum CFEStrictParse {
     public static func hex64(_ s: String) throws -> UInt64 {
         let u = Array(s.utf8)
         let ok = u.count == 16 && u.allSatisfy {
-            ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) || ($0 >= 0x41 && b <= 0x46)
+            ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) || ($0 >= 0x41 && $0 <= 0x46)
         }
         guard ok, let v = UInt64(s, radix: 16) else { throw CFEError.invalidHex }
         return v
