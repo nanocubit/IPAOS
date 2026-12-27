@@ -161,17 +161,6 @@ final class WebKitSnapshotTests: XCTestCase {
     }
 
     // --- навигация ---
-    func testConcurrentNavigationRejectedDeterministically() async throws {
-        let a = try adapter()
-        let registered = expectation(description: "первая загрузка зарегистрирована")
-        a.testHookLoadRegistered = { registered.fulfill() }
-        let first = Task { try await a.loadHTMLString("<p>1</p>") }
-        await fulfillment(of: [registered], timeout: 5)
-        do { try await a.loadHTMLString("<p>2</p>"); XCTFail("ожидалась ошибка") }
-        catch { XCTAssertEqual(error as? BrowserAdapterError, .navigationInProgress) }
-        try await first.value
-    }
-
     /// Отмена A откладывается, A завершается сама, стартует B, затем выполняется отложенная отмена A.
     func testDeferredCancelOfFinishedLoadDoesNotAffectNextLoad() async throws {
         let a = try adapter()

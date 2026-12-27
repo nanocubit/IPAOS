@@ -228,6 +228,7 @@ public enum BrowserAdapterError: Error, Equatable, Sendable {
     case navigationRejected
     case navigationTimedOut
     case navigationRaced
+    case navigationSuperseded
     case documentReplaced
     case snapshotScriptUnavailable
     case snapshotScriptInstallFailed(String?)

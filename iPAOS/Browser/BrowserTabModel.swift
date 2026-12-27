@@ -113,6 +113,8 @@ final class BrowserTabModel: ObservableObject, Identifiable {
             synchronizeFromWebView()
         } catch is CancellationError {
             synchronizeFromWebView()
+        } catch let error as BrowserAdapterError where error == .navigationSuperseded {
+            synchronizeFromWebView()
         } catch {
             synchronizeFromWebView()
             errorMessage = localizedMessage(for: error)
@@ -140,6 +142,8 @@ final class BrowserTabModel: ObservableObject, Identifiable {
                 try await self.adapter.reload(mode: .user)
                 self.synchronizeFromWebView()
             } catch is CancellationError {
+                self.synchronizeFromWebView()
+            } catch let error as BrowserAdapterError where error == .navigationSuperseded {
                 self.synchronizeFromWebView()
             } catch {
                 self.errorMessage = self.localizedMessage(for: error)
@@ -177,6 +181,8 @@ final class BrowserTabModel: ObservableObject, Identifiable {
                 return "Вкладка уже закрыта."
             case .navigationInProgress:
                 return "Предыдущая навигация ещё выполняется."
+            case .navigationSuperseded:
+                return "Предыдущая загрузка заменена новой."
             case .navigationRejected:
                 return "WebKit не принял запрос навигации."
             case .navigationTimedOut:

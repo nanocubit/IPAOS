@@ -242,11 +242,8 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     public func cancelNavigation() {
-        if let id = pendingLoad?.id {
-            cancelLoad(id: id, error: CancellationError())
-        } else if webView.isLoading {
-            webView.stopLoading()
-        }
+        guard let id = pendingLoad?.id else { return }
+        cancelLoad(id: id, error: CancellationError())
     }
 
     private func performLoad(
@@ -254,8 +251,8 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         _ start: () -> WKNavigation?
     ) async throws {
         try requireUsable()
-        guard pendingLoad == nil else {
-            throw BrowserAdapterError.navigationInProgress
+        if let previousID = pendingLoad?.id {
+            cancelLoad(id: previousID, error: BrowserAdapterError.navigationSuperseded)
         }
 
         let loadID = UUID()
@@ -298,10 +295,8 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
 
     private func cancelLoad(id: UUID, error: Error) {
         guard pendingLoad?.id == id else { return }
-        if webView.isLoading {
-            webView.stopLoading()
-        }
         finishLoad(id: id, .failure(error))
+        webView.stopLoading()
     }
 
     private func finishLoad(id: UUID, _ result: Result<Void, Error>) {

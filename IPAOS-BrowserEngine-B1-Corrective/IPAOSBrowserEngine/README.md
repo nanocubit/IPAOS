@@ -7,7 +7,7 @@ Swift Package: модели идентичности, снимок DOM, ссыл
 
 ## Текущие изменения интеграции — не проверены
 
-`BrowserSession` создаёт и удерживает `WKWebsiteDataStore` один раз, а также хранит привязанный `taskID` для повторной проверки `PersonalProfileGrant`. Вкладки одной сессии должны создаваться через `WKBrowserAdapter(session:)`; compatibility initializer с `configuration:` создаёт отдельную сессию и подходит только для самостоятельной вкладки. Навигация `.user` ожидает `didCommit`, а `.agent` — `didFinish` или timeout. `cancelNavigation()` останавливает загрузку, `close()` идемпотентно завершает ожидающую операцию и отвязывает делегаты.
+`BrowserSession` создаёт и удерживает `WKWebsiteDataStore` один раз, а также хранит привязанный `taskID` для повторной проверки `PersonalProfileGrant`. Вкладки одной сессии должны создаваться через `WKBrowserAdapter(session:)`; compatibility initializer с `configuration:` создаёт отдельную сессию и подходит только для самостоятельной вкладки. Новая навигация вытесняет предыдущую с ошибкой `navigationSuperseded`; `cancelNavigation()` явно отменяет загрузку. Навигация `.user` ожидает `didCommit`, а `.agent` — `didFinish` или timeout. `close()` идемпотентно завершает ожидающую операцию, останавливает загрузку и отвязывает делегаты, не удаляя данные сессии.
 
 Эти изменения требуют новой проверки на macOS и iOS Simulator. Тесты идентичности хранилища не заменяют проверку фактического обмена cookies в WebKit.
 
