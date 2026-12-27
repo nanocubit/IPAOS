@@ -1,0 +1,18 @@
+workflows:
+  cfe1-macos:
+    name: CFE-1 macOS verification
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    environment:
+      xcode: latest
+    scripts:
+      - name: Python reference
+        script: python3 Reference/cfe1_reference.py Tests/IPAOSCoreTests/TestVectors/fingerprint-v1.json
+      - name: Toolchain versions
+        script: |
+          swift --version
+          python3 --version
+      - name: Manifest
+        script: swift package dump-package > /dev/null
+      - name: Swift tests
+        script: swift test

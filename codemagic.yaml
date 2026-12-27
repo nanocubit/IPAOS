@@ -3,6 +3,7 @@
 # Workflow 1: iOS Simulator build.
 # Workflow 2: AXFreefallA4 build, tests, concurrency diagnostic,
 #             SHA-256 manifest, ZIP packaging and verification.
+# Workflow 3: CFE-1 canonical encoding verification package (IPAOS-CFE1/).
 #
 # IMPORTANT:
 # - Expected XCTest count: 48.
@@ -19,6 +20,20 @@ workflows:
     name: iPAOS iOS Simulator build
     max_build_duration: 30
     instance_type: mac_mini_m2
+
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        # Pushes to any branch (preserves historical behavior).
+        - pattern: '*'
+          include: true
+          source: true
+        # Pull requests targeting main.
+        - pattern: main
+          include: true
+          source: false
 
     environment:
       xcode: latest
@@ -57,6 +72,21 @@ workflows:
     name: AXFreefallA4 build, tests and verified archive
     max_build_duration: 30
     instance_type: mac_mini_m2
+
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        # Pushes to any branch (preserves historical behavior,
+        # research keeps its own trigger and never loses a run).
+        - pattern: '*'
+          include: true
+          source: true
+        # Pull requests targeting main.
+        - pattern: main
+          include: true
+          source: false
 
     environment:
       xcode: latest
@@ -474,3 +504,50 @@ workflows:
 
       # CI evidence and diagnostic reports.
       - artifacts/AXFreefallA4-reports/**
+
+
+  # ============================================================
+  # WORKFLOW 3 — CFE-1 (IPAOS-CFE1)
+  # ============================================================
+
+  cfe1-macos:
+    name: CFE-1 macOS verification
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    working_directory: IPAOS-CFE1
+
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        # Pushes to main only (branch pushed to is matched as source).
+        - pattern: main
+          include: true
+          source: true
+        # Pull requests targeting main — PR CI gate before merge.
+        - pattern: main
+          include: true
+          source: false
+
+    # Run only when the CFE-1 package is touched. codemagic.yaml is
+    # always included in the changeset by default (Codemagic docs),
+    # so edits to this file are verified as well.
+    when:
+      changeset:
+        includes:
+          - 'IPAOS-CFE1/**'
+
+    environment:
+      xcode: latest
+    scripts:
+      - name: Python reference
+        script: python3 Reference/cfe1_reference.py Tests/IPAOSCoreTests/TestVectors/fingerprint-v1.json
+      - name: Toolchain versions
+        script: |
+          swift --version
+          python3 --version
+      - name: Manifest
+        script: swift package dump-package > /dev/null
+      - name: Swift tests
+        script: swift test

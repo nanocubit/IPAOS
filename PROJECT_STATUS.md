@@ -14,6 +14,7 @@
 - [x] Public GitHub repo `nanocubit/IPAOS` — CI-ready layout (sources at root, README, .gitignore)
 - [x] Xcode compilation — CONFIRMED: green Codemagic build (`ios-ipaos`, mac_mini_m2, unsigned simulator)
 - [x] Research package `AXFreefallA4` (R2.2b A4, Freefall reconstruction) published under `research/` — 25 files, 48 tests — EXECUTED: cloud build green (Codemagic `research-axfreefall`, mac_mini_m2, Xcode 27.2): `swift build` + all suites (Path1-5 / Policy / Evidence / ElementContextName) pass
+- [x] CFE-1 v1 canonical encoding package under `IPAOS-CFE1/` — Python↔Swift cross-conformance CONFIRMED (Codemagic `cfe1-macos` green on `ad7b0c0`, PR #1); mechanically frozen: `Compatibility/cfe1-v1-fingerprint-lock.json` (35 fingerprints, SHA-256 `ca1a721181269964fb8ec369d68e4025d54dfcc7a6bb363a60b633d79ebce0b2`) enforced by `FingerprintLockTests`; CI gate: `cfe1-macos` runs on PR to main and on push to main when `IPAOS-CFE1/**` changes; lock protected by CODEOWNERS
 - [ ] Physical iPhone round-trip: result+done / done-without-result / cancelled / timeout matrix — not tested
 - [ ] Signed device IPA — requires Apple signing configuration
 
