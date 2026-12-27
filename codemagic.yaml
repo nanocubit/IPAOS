@@ -597,3 +597,22 @@ workflows:
             -destination "platform=iOS Simulator,name=$DEVICE" 2>&1 | tee test-ios.log
     artifacts:
       - IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine/*.log
+
+  browser-engine-mutation:
+    name: IPAOSBrowserEngine mutation testing
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Toolchain
+        script: |
+          swift --version
+          python3 --version
+      - name: Mutation testing
+        working_directory: IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          python3 Scripts/mutate_validator.py 2>&1 | tee mutation.log
+    artifacts:
+      - IPAOS-BrowserEngine-B1-Corrective/IPAOSBrowserEngine/mutation.log
