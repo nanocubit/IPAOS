@@ -43,6 +43,7 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     private struct PendingLoad {
         let id: UUID
         let mode: BrowserNavigationMode
+        let allowsRecovery: Bool
         let continuation: CheckedContinuation<Void, Error>
         let timeout: Task<Void, Never>?
     }
@@ -126,12 +127,16 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
             clock: clock)
     }
 
-    private func requireUsable() throws {
+    private func requireUsable(allowRecovery: Bool = false) throws {
         switch state {
         case .closed:
             throw BrowserAdapterError.adapterClosed
         case .processTerminated:
             throw BrowserAdapterError.processTerminated
+        case .recovering:
+            guard allowRecovery else {
+                throw BrowserAdapterError.recoveryInProgress
+            }
         case .epochExhausted:
             throw BrowserAdapterError.epochExhausted
         case .grantInvalid:
@@ -148,9 +153,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         }
     }
 
-    private func usableOrFailPending() -> Bool {
+    private func usableOrFailPending(allowRecovery: Bool = false) -> Bool {
         do {
-            try requireUsable()
+            try requireUsable(allowRecovery: allowRecovery)
             return true
         } catch {
             if let id = pendingLoad?.id {
@@ -186,9 +191,6 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     public func navigate(to url: URL, mode: BrowserNavigationMode = .agent) async throws {
-        if state == .processTerminated {
-            state = .live
-        }
         try await privileged {
             guard BrowserURLPolicy.isAllowed(url) else {
                 throw BrowserAdapterError.unsupportedURLScheme
@@ -215,9 +217,6 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     public func reload(mode: BrowserNavigationMode = .agent) async throws {
-        if state == .processTerminated {
-            state = .live
-        }
         try await privileged {
             try await performLoad(mode: mode) {
                 self.webView.reload()
@@ -230,15 +229,20 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
             try requireUsable()
             return
         }
-        state = .live
+        state = .recovering
         do {
-            try await privileged {
-                try await performLoad(mode: mode) {
-                    self.webView.reload()
+            try requireUsable(allowRecovery: true)
+            try await performLoad(mode: mode, allowRecovery: true) {
+                self.webView.reload()
+            }
+            guard state == .live else {
+                if state == .recovering {
+                    state = .processTerminated
                 }
+                throw BrowserAdapterError.processTerminated
             }
         } catch {
-            if state == .live {
+            if state == .recovering {
                 state = .processTerminated
             }
             throw error
@@ -252,9 +256,10 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
 
     private func performLoad(
         mode: BrowserNavigationMode,
+        allowRecovery: Bool = false,
         _ start: () -> WKNavigation?
     ) async throws {
-        try requireUsable()
+        try requireUsable(allowRecovery: allowRecovery)
         if let previousID = pendingLoad?.id {
             cancelLoad(id: previousID, error: BrowserAdapterError.navigationSuperseded)
         }
@@ -268,7 +273,7 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
                     guard !Task.isCancelled else { return }
                     let timeoutError: Error
                     do {
-                        try self.requireUsable()
+                        try self.requireUsable(allowRecovery: allowRecovery)
                         timeoutError = BrowserAdapterError.navigationTimedOut
                     } catch {
                         timeoutError = error
@@ -281,6 +286,7 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
                 pendingLoad = PendingLoad(
                     id: loadID,
                     mode: mode,
+                    allowsRecovery: allowRecovery,
                     continuation: continuation,
                     timeout: timeout)
                 activeNavigation = start()
@@ -433,6 +439,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         if state == .epochExhausted {
             finishLoad(id: pending.id, .failure(BrowserAdapterError.epochExhausted))
         } else if pending.mode == .user {
+            if state == .recovering {
+                state = .live
+            }
             finishLoad(id: pending.id, .success(()))
         }
     }
@@ -448,7 +457,10 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
             return
         }
         do {
-            try requireUsable()
+            try requireUsable(allowRecovery: true)
+            if state == .recovering {
+                state = .live
+            }
             finishLoad(id: pending.id, .success(()))
         } catch {
             finishLoad(id: pending.id, .failure(error))
@@ -494,18 +506,23 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard state != .closed else { return }
+        guard state != .epochExhausted else { return }
+        guard state != .processTerminated else { return }
         state = .processTerminated
         advanceEpoch()
         if let id = pendingLoad?.id {
             finishLoad(id: id, .failure(BrowserAdapterError.processTerminated))
         }
+        activeNavigation = nil
     }
 
     public func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
-        guard usableOrFailPending() else { return .cancel }
+        guard usableOrFailPending(allowRecovery: pendingLoad?.allowsRecovery == true) else {
+            return .cancel
+        }
         let url = navigationAction.request.url
         if BrowserURLPolicy.isAllowed(url) { return .allow }
         if let url {
@@ -518,7 +535,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         _ webView: WKWebView,
         decidePolicyFor navigationResponse: WKNavigationResponse
     ) async -> WKNavigationResponsePolicy {
-        guard usableOrFailPending() else { return .cancel }
+        guard usableOrFailPending(allowRecovery: pendingLoad?.allowsRecovery == true) else {
+            return .cancel
+        }
         guard BrowserURLPolicy.isAllowed(navigationResponse.response.url),
               navigationResponse.canShowMIMEType else {
             if let url = navigationResponse.response.url {

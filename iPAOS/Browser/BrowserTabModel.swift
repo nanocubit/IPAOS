@@ -173,6 +173,8 @@ final class BrowserTabModel: ObservableObject, Identifiable {
                 return "Переход заблокирован политикой браузера."
             case .processTerminated:
                 return "Процесс отображения страницы завершился. Повторите загрузку."
+            case .recoveryInProgress:
+                return "Вкладка ещё восстанавливается. Повторите операцию позже."
             case .epochExhausted:
                 return "Исчерпан счётчик версий документа."
             case .grantInvalid:

@@ -58,3 +58,14 @@
 В присланном Simulator-прогоне тест `testCancelNavigationAllowsNextNavigation` упал при следующей загрузке с `InvalidTransition { phase: idle, targetPhase: failed(deinit) }`. `cancelLoad` отпускал ссылку на `WKNavigation` до вызова `stopLoading()`. Теперь локальная сильная ссылка удерживает navigation до завершения вызова `stopLoading()`. Исправление не проверено повторным CI-прогоном.
 
 В отдельном прогоне `testGrantRevokedDuringLoadFailsLoadAndLocksSession` получил `navigationTimedOut` вместо `grantInvalid`: WebKit callback не пришёл до таймаута. Timeout теперь перепроверяет доступ и возвращает ошибку доступа при истёкшем grant; тест использует подавление `didFinish`, чтобы пройти именно по этой ветке.
+
+# R4: Web Content Process Recovery Lifecycle — implementation pending CI
+
+| Компонент | Изменение | Статус |
+|---|---|---|
+| Состояние `.recovering` | Отдельно от `.live`; обычные операции отклоняются с `recoveryInProgress` | Реализовано в исходниках |
+| Обычные navigate/reload после termination | Не сбрасывают `.processTerminated`; восстановление доступно только через `recoverByReloading()` | Реализовано в исходниках |
+| Recovery completion | `.user` возвращается в `.live` на `didCommit`, `.agent` — на `didFinish`; timeout/cancellation возвращают `.processTerminated`, terminal-состояния вроде `.grantInvalid` сохраняются | Реализовано в исходниках |
+| Termination callback | Инвалидирует epoch, завершает pending operation и игнорирует повторные уведомления | Реализовано в исходниках |
+| Recovery tests | Проверяют запрет обхода, timeout, cancellation, сохранение сессии и гонку commit/termination | Добавлены; CI ещё не запускался |
+| Реальное завершение Web Content Process | Не покрыто симуляционным callback | Не проверено |

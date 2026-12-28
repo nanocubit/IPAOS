@@ -214,13 +214,14 @@ public struct LiveElementProbe: Codable, Sendable, Equatable {
 }
 
 public enum BrowserAdapterState: Equatable, Sendable {
-    case live, processTerminated, epochExhausted, grantInvalid, closed
+    case live, processTerminated, recovering, epochExhausted, grantInvalid, closed
 }
 
 public enum BrowserAdapterError: Error, Equatable, Sendable {
     case unsupportedURLScheme
     case blockedByPolicy
     case processTerminated
+    case recoveryInProgress
     case epochExhausted
     case grantInvalid
     case adapterClosed
