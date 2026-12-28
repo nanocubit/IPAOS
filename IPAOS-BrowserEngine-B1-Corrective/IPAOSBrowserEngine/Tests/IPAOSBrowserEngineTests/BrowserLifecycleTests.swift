@@ -133,6 +133,7 @@ final class BrowserLifecycleTests: XCTestCase {
             XCTAssertEqual(error as? BrowserAdapterError, .adapterClosed)
         }
         XCTAssertEqual(adapter.state, .closed)
+        XCTAssertEqual(adapter.retiredNavigationCountForTesting, 0)
     }
 }
 #endif

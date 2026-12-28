@@ -65,6 +65,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     internal var activeNavigationForTesting: WKNavigation? {
         activeNavigation
     }
+    internal var retiredNavigationCountForTesting: Int {
+        retiredNavigations.count
+    }
     #endif
 
     internal var usesSessionDataStoreForTesting: Bool {
@@ -193,11 +196,11 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     public func close() {
         guard state != .closed else { return }
         state = .closed
+        let navigation = activeNavigation
 
         if let id = pendingLoad?.id {
             cancelLoad(id: id, error: BrowserAdapterError.adapterClosed)
         } else if webView.isLoading {
-            let navigation = activeNavigation
             if let navigation {
                 retireNavigation(navigation)
             }
@@ -209,6 +212,8 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         webView.uiDelegate = nil
         webView.configuration.userContentController.removeAllUserScripts()
         boundNonce = nil
+        retiredNavigations.removeAll()
+        withExtendedLifetime(navigation) {}
     }
 
     private func advanceEpoch() {
