@@ -28,10 +28,10 @@ final class BrowserLifecycleTests: XCTestCase {
         }
 
         let first = Task { try await adapter.loadHTMLString("<p>First</p>") }
-        await fulfillment(of: [firstRegistered], timeout: 5)
+        await fulfillment(of: [firstRegistered], timeout: 15)
         adapter.testSuppressFinish = false
         let second = Task { try await adapter.loadHTMLString("<button>Second</button>") }
-        await fulfillment(of: [secondRegistered], timeout: 5)
+        await fulfillment(of: [secondRegistered], timeout: 15)
 
         do {
             try await first.value
@@ -52,7 +52,7 @@ final class BrowserLifecycleTests: XCTestCase {
         let registered = expectation(description: "Загрузка зарегистрирована")
         adapter.testHookLoadRegistered = { registered.fulfill() }
         let first = Task { try await adapter.loadHTMLString("<p>First</p>") }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         adapter.cancelNavigation()
 
         do {
@@ -123,7 +123,7 @@ final class BrowserLifecycleTests: XCTestCase {
         let registered = expectation(description: "Загрузка зарегистрирована")
         adapter.testHookLoadRegistered = { registered.fulfill() }
         let task = Task { try await adapter.loadHTMLString("<p>Pending</p>") }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         adapter.close()
 
         do {

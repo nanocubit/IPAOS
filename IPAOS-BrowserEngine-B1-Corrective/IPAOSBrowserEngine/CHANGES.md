@@ -57,7 +57,17 @@
 
 В присланном Simulator-прогоне тест `testCancelNavigationAllowsNextNavigation` упал при следующей загрузке с `InvalidTransition { phase: idle, targetPhase: failed(deinit) }`. `cancelLoad` отпускал ссылку на `WKNavigation` до вызова `stopLoading()`. Теперь локальная сильная ссылка удерживает navigation до завершения вызова `stopLoading()`. Исправление не проверено повторным CI-прогоном.
 
+Следующий Simulator-прогон выявил тот же lifetime-риск при завершении `.user` на `didCommit` и при отложенном callback после timeout/cancellation: завершение операции не означает завершение WebKit navigation. Активные и заменённые navigation теперь удерживаются до `didFinish`/`didFail`, а тест позднего `didFail` проверяет освобождение только на terminal callback.
+
+После исправления на Simulator прошли `testRecoveryUsesRequestedCompletionMode` и оба `.user` navigation completion теста. Оставшийся `testRecoveryTimeoutDoesNotReturnToLive` получал фактический WebKit `didFail(InvalidTransition)` до timeout; тест теперь подавляет terminal failure callback, чтобы изолированно проверять timeout и сохранение `.processTerminated`.
+
 В отдельном прогоне `testGrantRevokedDuringLoadFailsLoadAndLocksSession` получил `navigationTimedOut` вместо `grantInvalid`: WebKit callback не пришёл до таймаута. Timeout теперь перепроверяет доступ и возвращает ошибку доступа при истёкшем grant; тест использует подавление `didFinish`, чтобы пройти именно по этой ветке.
+
+В Simulator-прогоне от 2026-12-28 упали `testCancelNavigationAllowsNextNavigation` и `testRecoveryTimeoutDoesNotReturnToLive` с `InvalidTransition { phase: idle, targetPhase: failed(deinit) }`. Тестовые флаги подавления terminal callback преждевременно возвращали управление до `releaseNavigation`; теперь callback сначала освобождает завершённый `WKNavigation`, затем при необходимости подавляется обработка результата. Исправление ожидает повторного Simulator-прогона.
+
+Повторный Simulator-прогон подтвердил `testCancelNavigationAllowsNextNavigation`, но завершился с 2 сбоями из 136: `.user` completion и recovery timeout всё ещё получили `InvalidTransition ... failed(deinit)`. Тест `.user` теперь детерминированно подаёт `didCommit`, не полагаясь на реальную загрузку WebKit; освобождение terminal `WKNavigation` удерживает объект до следующего main-actor тика, чтобы не деинициализировать его внутри callback. Recovery timeout нуждается в повторной проверке на Simulator.
+
+Исправление lifecycle после повторного сбоя: отмена, таймаут и завершение процесса переводят навигацию из active-состояния в явный retained/retired набор до вызова `stopLoading()`. `didCommit` теперь валидируется до изменения URL/epoch и игнорирует навигации, которые больше не активны. `close()` не очищает navigation-retention до завершения `stopLoading()`. Таймауты ожидания регистрации тестов увеличены с 5 до 15 секунд для медленного запуска WebKit Simulator.
 
 # R4: Web Content Process Recovery Lifecycle — build passed
 

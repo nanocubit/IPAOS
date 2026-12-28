@@ -78,7 +78,7 @@ final class BrowserSessionLifecycleTests: XCTestCase {
                 "<!doctype html><html><body><h1>Cancellation test</h1></body></html>",
                 mode: .agent)
         }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         adapter.cancelNavigation()
 
         do {
@@ -102,7 +102,7 @@ final class BrowserSessionLifecycleTests: XCTestCase {
         let navigationTask = Task { @MainActor in
             try await adapter.loadHTMLString("<p>Closing tab</p>", mode: .agent)
         }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         adapter.close()
 
         do {

@@ -181,7 +181,7 @@ final class WebKitSnapshotTests: XCTestCase {
         let registeredA = expectation(description: "A")
         a.testHookLoadRegistered = { registeredA.fulfill() }
         let first = Task { try await a.loadHTMLString("<p>A</p>") }
-        await fulfillment(of: [registeredA], timeout: 5)
+        await fulfillment(of: [registeredA], timeout: 15)
         first.cancel()
         _ = try? await first.value
         let work = try XCTUnwrap(deferred)
@@ -189,7 +189,7 @@ final class WebKitSnapshotTests: XCTestCase {
         let registeredB = expectation(description: "B")
         a.testHookLoadRegistered = { registeredB.fulfill() }
         let second = Task { try await a.loadHTMLString("<button>B</button>") }
-        await fulfillment(of: [registeredB], timeout: 5)
+        await fulfillment(of: [registeredB], timeout: 15)
         work()                                                       // запоздалая отмена A при активной B
         try await second.value
         let s = try await a.takeSnapshot()
@@ -231,7 +231,7 @@ final class WebKitSnapshotTests: XCTestCase {
         let registered = expectation(description: "загрузка зарегистрирована")
         a.testHookLoadRegistered = { registered.fulfill() }
         let first = Task { try await a.loadHTMLString("<p>1</p>") }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         a.simulateProcessTerminationForTesting()
         do { try await first.value; XCTFail("ожидалась ошибка") }
         catch { XCTAssertEqual(error as? BrowserAdapterError, .processTerminated) }

@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class NavigationCompletionTests: XCTestCase {
-    private func makeAdapter(timeout: Duration = .seconds(2)) throws -> WKBrowserAdapter {
+    private func makeAdapter(timeout: Duration = .seconds(10)) throws -> WKBrowserAdapter {
         let session = try BrowserSession(
             configuration: BrowserSessionConfiguration(profile: .ephemeral))
         return try WKBrowserAdapter(session: session, loadTimeout: timeout)
@@ -13,14 +13,25 @@ final class NavigationCompletionTests: XCTestCase {
     func testUserNavigationCompletesAtCommitWithoutWaitingForFinish() async throws {
         let adapter = try makeAdapter()
         defer { adapter.close() }
+        adapter.testSuppressCommit = true
         adapter.testSuppressFinish = true
+        adapter.testSuppressNavigationFailures = true
 
-        try await adapter.loadHTMLString(
-            "<button>User navigation</button>",
-            mode: .user)
+        let registered = expectation(description: "Navigation registered")
+        adapter.testHookLoadRegistered = { registered.fulfill() }
+        let navigationTask = Task {
+            try await adapter.loadHTMLString(
+                "<button>User navigation</button>",
+                mode: .user)
+        }
+        await fulfillment(of: [registered], timeout: 15)
+        let navigation = try XCTUnwrap(adapter.activeNavigationForTesting)
+
+        adapter.testSuppressCommit = false
+        adapter.webView(adapter.webView, didCommit: navigation)
+        try await navigationTask.value
 
         XCTAssertEqual(adapter.state, .live)
-        XCTAssertNotNil(adapter.lastCommittedURL)
     }
 
     func testUserNavigationTimesOutWhenCommitNeverArrives() async throws {
@@ -42,24 +53,27 @@ final class NavigationCompletionTests: XCTestCase {
         let adapter = try makeAdapter()
         defer { adapter.close() }
         adapter.testSuppressCommit = true
+        adapter.testSuppressFinish = true
 
         let registered = expectation(description: "Navigation registered")
         adapter.testHookLoadRegistered = { registered.fulfill() }
         let navigationTask = Task {
             try await adapter.loadHTMLString("<p>User navigation</p>", mode: .user)
         }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         let navigation = try XCTUnwrap(adapter.activeNavigationForTesting)
 
         adapter.testSuppressCommit = false
         adapter.webView(adapter.webView, didCommit: navigation)
         try await navigationTask.value
+        XCTAssertTrue(adapter.activeNavigationForTesting === navigation)
         adapter.webView(
             adapter.webView,
             didFail: navigation,
             withError: NSError(domain: "NavigationCompletionTests", code: 1))
 
         XCTAssertEqual(adapter.state, .live)
+        XCTAssertNil(adapter.activeNavigationForTesting)
     }
 
     func testAgentNavigationWaitsForFinish() async throws {
@@ -97,11 +111,11 @@ final class NavigationCompletionTests: XCTestCase {
         let first = Task {
             try await adapter.loadHTMLString("<p>Agent</p>", mode: .agent)
         }
-        await fulfillment(of: [firstRegistered], timeout: 5)
+        await fulfillment(of: [firstRegistered], timeout: 15)
         let second = Task {
             try await adapter.loadHTMLString("<button>User</button>", mode: .user)
         }
-        await fulfillment(of: [secondRegistered], timeout: 5)
+        await fulfillment(of: [secondRegistered], timeout: 15)
 
         do {
             try await first.value

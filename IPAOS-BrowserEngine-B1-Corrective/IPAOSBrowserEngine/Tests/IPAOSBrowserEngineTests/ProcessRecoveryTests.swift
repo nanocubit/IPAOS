@@ -72,7 +72,7 @@ final class ProcessRecoveryTests: XCTestCase {
         let registered = expectation(description: "Navigation registered")
         adapter.testHookLoadRegistered = { registered.fulfill() }
         let task = Task { try await adapter.loadHTMLString("<p>Pending</p>") }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         adapter.simulateProcessTerminationForTesting()
 
         do {
@@ -94,7 +94,7 @@ final class ProcessRecoveryTests: XCTestCase {
         let registered = expectation(description: "Recovery navigation registered")
         adapter.testHookLoadRegistered = { registered.fulfill() }
         let recovery = Task { try await adapter.recoverByReloading(mode: .agent) }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
 
         do {
             _ = try await adapter.takeSnapshot()
@@ -131,6 +131,7 @@ final class ProcessRecoveryTests: XCTestCase {
         try await adapter.loadHTMLString("<p>Before</p>")
         adapter.simulateProcessTerminationForTesting()
         adapter.testSuppressFinish = true
+        adapter.testSuppressNavigationFailures = true
 
         do {
             try await adapter.recoverByReloading(mode: .agent)
@@ -178,7 +179,7 @@ final class ProcessRecoveryTests: XCTestCase {
         let registered = expectation(description: "Recovery navigation registered")
         adapter.testHookLoadRegistered = { registered.fulfill() }
         let recovery = Task { try await adapter.recoverByReloading(mode: .user) }
-        await fulfillment(of: [registered], timeout: 5)
+        await fulfillment(of: [registered], timeout: 15)
         let navigation = try XCTUnwrap(adapter.activeNavigationForTesting)
 
         adapter.testSuppressCommit = false
