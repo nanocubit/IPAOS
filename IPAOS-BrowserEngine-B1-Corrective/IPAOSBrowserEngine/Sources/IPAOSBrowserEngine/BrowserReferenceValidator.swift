@@ -27,6 +27,7 @@ public struct BrowserTabContext: Sendable, Equatable {
 
 public enum BrowserReferenceError: Error, Equatable, Sendable {
     case invalidAgeLimit
+    case unsupportedFrame
     case wrongTab
     case staleDocumentEpoch
     case documentReplaced
