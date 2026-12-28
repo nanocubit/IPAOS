@@ -2,49 +2,97 @@ import XCTest
 @testable import IPAOSBrowserEngine
 
 final class BrowserOriginTests: XCTestCase {
-    func testSchemeAndHostnameAreNormalized() throws {
-        let origin = try XCTUnwrap(BrowserOrigin(url: URL(string: "HTTPS://EXAMPLE.COM/path")!))
-        XCTAssertEqual(origin.scheme, "https")
-        XCTAssertEqual(origin.host, "example.com")
-        XCTAssertEqual(origin.port, 443)
+    private func origin(_ value: String) -> BrowserOrigin? {
+        guard let url = URL(string: value) else {
+            return nil
+        }
+        return BrowserOrigin(url: url)
     }
 
-    func testExplicitDefaultPortsMatchImplicitPorts() throws {
-        let implicitHTTPS = try XCTUnwrap(BrowserOrigin(url: URL(string: "https://example.com")!))
-        let explicitHTTPS = try XCTUnwrap(BrowserOrigin(url: URL(string: "https://example.com:443/path")!))
-        let implicitHTTP = try XCTUnwrap(BrowserOrigin(url: URL(string: "http://example.com")!))
-        let explicitHTTP = try XCTUnwrap(BrowserOrigin(url: URL(string: "http://example.com:80/path")!))
-
-        XCTAssertEqual(implicitHTTPS, explicitHTTPS)
-        XCTAssertEqual(implicitHTTP, explicitHTTP)
+    func testSchemeHostCaseAndDefaultPortNormalize() {
+        XCTAssertEqual(
+            origin("HTTPS://EXAMPLE.COM:443/path"),
+            origin("https://example.com/")
+        )
+        XCTAssertEqual(
+            origin("HTTP://EXAMPLE.COM:80/"),
+            origin("http://example.com/")
+        )
     }
 
-    func testDifferentSchemesAreDifferentOrigins() throws {
-        let http = try XCTUnwrap(BrowserOrigin(url: URL(string: "http://example.com")!))
-        let https = try XCTUnwrap(BrowserOrigin(url: URL(string: "https://example.com")!))
-
-        XCTAssertNotEqual(http, https)
+    func testIDNAndPunycodeNormalizeToSameHost() {
+        XCTAssertEqual(
+            origin("https://bücher.example/"),
+            origin("https://xn--bcher-kva.example/")
+        )
+        XCTAssertEqual(
+            origin("https://bücher.example/")?.host,
+            "xn--bcher-kva.example"
+        )
     }
 
-    func testNonDefaultPortsRemainDistinct() throws {
-        let standard = try XCTUnwrap(BrowserOrigin(url: URL(string: "https://example.com")!))
-        let alternate = try XCTUnwrap(BrowserOrigin(url: URL(string: "https://example.com:8443")!))
-
-        XCTAssertNotEqual(standard, alternate)
-        XCTAssertEqual(alternate.port, 8443)
+    func testIPv6TextualFormsNormalize() {
+        XCTAssertEqual(
+            origin("https://[2001:0DB8:0:0::1]/"),
+            origin("https://[2001:db8::1]:443/")
+        )
+        XCTAssertEqual(
+            origin("https://[2001:db8::1]/")?.host,
+            "2001:db8::1"
+        )
     }
 
-    func testAboutBlankHasNoWebOrigin() {
-        XCTAssertNil(BrowserOrigin(url: URL(string: "about:blank")!))
+    func testIPv4IsCanonicalizedAndAmbiguousNumericFormsFailClosed() {
+        XCTAssertEqual(
+            origin("http://127.0.0.1/"),
+            origin("http://127.0.0.1:80/")
+        )
+        XCTAssertNil(origin("https://127.1/"))
+        XCTAssertNil(origin("https://0x7f.1/"))
+        XCTAssertNil(origin("https://0177.0.0.1/"))
     }
 
-    func testUnsupportedAndInvalidOriginsAreRejected() {
-        for rawURL in [
-            "file:///tmp/file",
-            "https:///missing-host",
-            "https://example.com:99999"
-        ] {
-            XCTAssertNil(URL(string: rawURL).flatMap { BrowserOrigin(url: $0) })
+    func testSchemeAndNonDefaultPortRemainDistinct() {
+        XCTAssertNotEqual(
+            origin("http://example.com/"),
+            origin("https://example.com/")
+        )
+        XCTAssertNotEqual(
+            origin("https://example.com/"),
+            origin("https://example.com:8443/")
+        )
+    }
+
+    func testPortZeroIsRepresentableAndOutOfRangePortIsRejected() {
+        XCTAssertEqual(
+            origin("https://example.com:0/")?.port,
+            0
+        )
+        XCTAssertNil(origin("https://example.com:65536/"))
+    }
+
+    func testOpaqueAndUnsupportedSchemesHaveNoOrigin() {
+        XCTAssertNil(origin("about:blank"))
+        XCTAssertNil(origin("file:///tmp/a"))
+        XCTAssertNil(origin("javascript:alert(1)"))
+    }
+
+    func testCodableRoundTripPreservesCanonicalOrigin() throws {
+        let value = try XCTUnwrap(origin("https://bücher.example:443/path"))
+        let data = try JSONEncoder().encode(value)
+        XCTAssertEqual(try JSONDecoder().decode(BrowserOrigin.self, from: data), value)
+    }
+
+    func testCodableRejectsForgedNonHTTPOrNonCanonicalOrigin() {
+        let invalid = [
+            #"{"scheme":"file","host":"example.com","port":80}"#,
+            #"{"scheme":"HTTPS","host":"EXAMPLE.COM","port":443}"#,
+            #"{"scheme":"https","host":"example.com","port":65536}"#
+        ]
+        for json in invalid {
+            XCTAssertThrowsError(
+                try JSONDecoder().decode(BrowserOrigin.self, from: Data(json.utf8))
+            )
         }
     }
 }
