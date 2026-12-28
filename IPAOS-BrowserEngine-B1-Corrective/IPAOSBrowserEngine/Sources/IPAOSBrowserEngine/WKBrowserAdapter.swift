@@ -57,6 +57,10 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
 
     #if DEBUG
     internal var testSuppressFinish = false
+    internal var testSuppressCommit = false
+    internal var activeNavigationForTesting: WKNavigation? {
+        activeNavigation
+    }
     #endif
 
     internal var usesSessionDataStoreForTesting: Bool {
@@ -259,18 +263,19 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         let schedule = cancelScheduler
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let timeout: Task<Void, Never>?
-                switch mode {
-                case .user:
-                    timeout = nil
-                case .agent:
-                    timeout = Task { [loadTimeout] in
-                        try? await Task.sleep(for: loadTimeout)
-                        guard !Task.isCancelled else { return }
-                        self.cancelLoad(
-                            id: loadID,
-                            error: BrowserAdapterError.navigationTimedOut)
+                let timeout = Task { [loadTimeout] in
+                    try? await Task.sleep(for: loadTimeout)
+                    guard !Task.isCancelled else { return }
+                    let timeoutError: Error
+                    do {
+                        try self.requireUsable()
+                        timeoutError = BrowserAdapterError.navigationTimedOut
+                    } catch {
+                        timeoutError = error
                     }
+                    self.cancelLoad(
+                        id: loadID,
+                        error: timeoutError)
                 }
 
                 pendingLoad = PendingLoad(
@@ -295,8 +300,11 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
 
     private func cancelLoad(id: UUID, error: Error) {
         guard pendingLoad?.id == id else { return }
+        let navigation = activeNavigation
         finishLoad(id: id, .failure(error))
-        webView.stopLoading()
+        withExtendedLifetime(navigation) {
+            webView.stopLoading()
+        }
     }
 
     private func finishLoad(id: UUID, _ result: Result<Void, Error>) {
@@ -416,6 +424,9 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard state != .closed else { return }
+        #if DEBUG
+        guard !testSuppressCommit else { return }
+        #endif
         lastCommittedURL = webView.url
         advanceEpoch()
         guard navigation === activeNavigation, let pending = pendingLoad else { return }

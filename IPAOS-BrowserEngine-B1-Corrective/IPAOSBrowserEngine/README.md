@@ -11,6 +11,10 @@ Swift Package: модели идентичности, снимок DOM, ссыл
 
 R1 (shared `WKWebsiteDataStore`) и R2 (navigation replacement и adapter lifecycle) прошли сборку и тесты на macOS и iOS Simulator в указанном ниже прогоне R2. Тесты идентичности хранилища не заменяют отдельную проверку фактического обмена cookies в WebKit.
 
+R3: общий timeout навигации и тесты семантики `.user`/`.agent` добавлены в исходники, но ещё не прошли CI. `.user` ожидает `didCommit`, `.agent` — `didFinish`; redirect-цепочки остаются непроверенными, поэтому R3 не считается завершённым.
+
+Последующий Simulator-прогон выявил сбой повторной навигации после отмены (`InvalidTransition ... failed(deinit)`) и то, что истёкший grant маскировался ошибкой timeout. Добавлено удержание `WKNavigation` на время `stopLoading()` и повторная проверка grant при timeout; оба исправления ещё ожидают CI-проверки.
+
 Тесты приложения и резолвера запускаются из корня репозитория общей схемой `iPAOS`:
 
 ```sh

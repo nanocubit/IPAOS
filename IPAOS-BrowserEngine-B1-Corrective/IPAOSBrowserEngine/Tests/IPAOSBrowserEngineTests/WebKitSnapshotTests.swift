@@ -244,7 +244,8 @@ final class WebKitSnapshotTests: XCTestCase {
         let grant = PersonalProfileGrant(taskID: "t", grantedAt: Date(timeIntervalSince1970: 0),
                                          expiresAt: Date(timeIntervalSince1970: 100))
         let a = try adapter(taskID: "t", profile: .personal(BrowserProfileID(), grant),
-                            clock: clock, loadTimeout: .seconds(5))
+                            clock: clock, loadTimeout: .milliseconds(500))
+        a.testSuppressFinish = true
         a.testHookLoadRegistered = { clock.now = Date(timeIntervalSince1970: 200) }   // отзыв после старта загрузки
         do { try await a.loadHTMLString("<p>x</p>"); XCTFail("ожидалась ошибка") }
         catch { XCTAssertEqual(error as? BrowserAdapterError, .grantInvalid) }

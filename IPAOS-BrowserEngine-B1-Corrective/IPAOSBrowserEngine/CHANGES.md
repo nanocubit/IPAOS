@@ -41,3 +41,20 @@
 | Lifecycle tests | Покрывают replacement, отмену, повторный close, операции после close и close во время загрузки | Реализовано |
 
 Проверка: Codemagic build [6b3195002ec2fb6a1d46399e](https://codemagic.io/app/6b2ea4d07ada8f607f74f0a4/build/6b3195002ec2fb6a1d46399e) прошёл зелёным на macOS и iOS Simulator.
+
+# R3: Navigation Completion Semantics — implementation pending CI
+
+| ID | Работа | Статус |
+|---|---|---|
+| R3-01 | Общий `loadTimeout` для `.user` до `didCommit` и `.agent` до `didFinish`; grant повторно проверяется при timeout | Исправлено в исходниках; CI ещё не запускался |
+| R3-02 | Тесты разницы completion modes | Добавлены тесты commit, finish timeout, user commit timeout и recovery |
+| R3-03 | Замена `.agent` навигации на `.user` | Добавлен тест |
+| R3-04 | Recovery с пользовательской семантикой завершения | Добавлен тест |
+| R3-05 | Ошибка после успешного user commit | Добавлен тест, вручную вызывающий поздний `didFail` после завершения continuation |
+| R3-06 | Redirect lifecycle и реальные redirect-цепочки | Не исследовано/не проверено; R3 не завершён |
+
+## Simulator follow-up: cancellation lifetime
+
+В присланном Simulator-прогоне тест `testCancelNavigationAllowsNextNavigation` упал при следующей загрузке с `InvalidTransition { phase: idle, targetPhase: failed(deinit) }`. `cancelLoad` отпускал ссылку на `WKNavigation` до вызова `stopLoading()`. Теперь локальная сильная ссылка удерживает navigation до завершения вызова `stopLoading()`. Исправление не проверено повторным CI-прогоном.
+
+В отдельном прогоне `testGrantRevokedDuringLoadFailsLoadAndLocksSession` получил `navigationTimedOut` вместо `grantInvalid`: WebKit callback не пришёл до таймаута. Timeout теперь перепроверяет доступ и возвращает ошибку доступа при истёкшем grant; тест использует подавление `didFinish`, чтобы пройти именно по этой ветке.
