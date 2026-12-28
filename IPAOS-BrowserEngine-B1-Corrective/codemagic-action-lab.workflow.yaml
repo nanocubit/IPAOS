@@ -1,0 +1,43 @@
+# Вставьте блок внутрь существующего раздела workflows: в codemagic.yaml (ключ workflows: в файле должен быть один).
+  browser-engine-action-lab:
+    name: IPAOSBrowserEngine Action Fidelity Lab v0.3.0
+    instance_type: mac_mini_m2        # как у остальных workflow
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Toolchain
+        script: |
+          swift --version
+          xcodebuild -version
+          python3 --version
+      - name: Lab self-checks (classifier and fixture)
+        working_directory: IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          swift test --filter LabClassifierTests 2>&1 | tee lab-selfcheck.log
+      - name: Lab on macOS WebKit
+        working_directory: IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          IPAOS_ACTION_LAB=1 swift test --filter ActionFidelityLabTests 2>&1 | tee lab-macos.log || echo "ВНИМАНИЕ: шаг завершился с ошибкой, решает шаг проверки отчётов"
+      - name: Lab on iOS Simulator
+        working_directory: IPAOSBrowserEngine
+        script: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available | grep iPhone | head -1 | sed -E 's/^ *([^(]*) \(.*/\1/' | xargs)
+          echo "Устройство: $DEVICE"
+          TEST_RUNNER_IPAOS_ACTION_LAB=1 xcodebuild test \
+            -scheme IPAOSBrowserEngine-Package \
+            -destination "platform=iOS Simulator,name=$DEVICE" \
+            -only-testing:IPAOSBrowserEngineTests/ActionFidelityLabTests 2>&1 | tee lab-ios.log || echo "ВНИМАНИЕ: шаг завершился с ошибкой, решает шаг проверки отчётов"
+      - name: Extract and verify reports
+        working_directory: IPAOSBrowserEngine
+        script: |
+          mkdir -p results
+          python3 Scripts/action_lab_report.py lab-macos.log results/macOS.json --platform macOS || FAIL=1
+          python3 Scripts/action_lab_report.py lab-ios.log results/iOS-Simulator.json --platform iOS-Simulator || FAIL=1
+          if [ -n "$FAIL" ]; then echo "--- хвост лога macOS ---"; tail -n 40 lab-macos.log; echo "--- хвост лога iOS ---"; tail -n 40 lab-ios.log; exit 1; fi
+    artifacts:
+      - IPAOSBrowserEngine/results/*.json
+      - IPAOSBrowserEngine/lab-*.log
