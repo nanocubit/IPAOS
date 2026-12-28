@@ -93,7 +93,7 @@ final class ValidatorTests: XCTestCase {
         let f = fixture([e])
         expect(
             .unsupportedFrame,
-            ref(f, e, frameID: FrameID(rawValue: "frame-7"), tab: BrowserTabID()),
+            ref(f, e, tab: BrowserTabID(), frameID: FrameID(rawValue: "frame-7")),
             f.snapshot,
             f.context)
     }
