@@ -11,8 +11,17 @@ public struct BrowserTabContext: Sendable, Equatable {
     public let tabID: BrowserTabID
     public let documentEpoch: DocumentEpoch
     public let documentNonce: DocumentNonce
-    public init(tabID: BrowserTabID, documentEpoch: DocumentEpoch, documentNonce: DocumentNonce) {
-        self.tabID = tabID; self.documentEpoch = documentEpoch; self.documentNonce = documentNonce
+    public let origin: BrowserOrigin?
+    public init(
+        tabID: BrowserTabID,
+        documentEpoch: DocumentEpoch,
+        documentNonce: DocumentNonce,
+        origin: BrowserOrigin? = nil
+    ) {
+        self.tabID = tabID
+        self.documentEpoch = documentEpoch
+        self.documentNonce = documentNonce
+        self.origin = origin
     }
 }
 
@@ -21,6 +30,8 @@ public enum BrowserReferenceError: Error, Equatable, Sendable {
     case wrongTab
     case staleDocumentEpoch
     case documentReplaced
+    case originMismatch
+    case originUnavailable
     case staleSnapshot
     case snapshotTimestampInvalid
     case snapshotExpired
@@ -49,7 +60,8 @@ public struct ValidatedTarget: Sendable {
 
 public enum BrowserReferenceValidator {
     /// Порядок проверок зафиксирован контрактом и проверяется тестами:
-    /// invalidAgeLimit → wrongTab → staleDocumentEpoch → documentReplaced → staleSnapshot →
+    /// invalidAgeLimit → unsupportedFrame → wrongTab → staleDocumentEpoch → documentReplaced →
+    /// originUnavailable/originMismatch → staleSnapshot →
     /// snapshotTimestampInvalid → snapshotExpired → elementMissing → duplicateElementID →
     /// elementNotVisible → elementDisabled → notEditable → sensitiveFieldBlocked.
     public static func validate(
@@ -61,6 +73,7 @@ public enum BrowserReferenceValidator {
         maxSnapshotAge: TimeInterval = 30
     ) throws -> ValidatedTarget {
         guard maxSnapshotAge.isFinite, maxSnapshotAge >= 0 else { throw BrowserReferenceError.invalidAgeLimit }
+        guard reference.frameID == .main else { throw BrowserReferenceError.unsupportedFrame }
         guard reference.tabID == context.tabID, snapshot.tabID == context.tabID else {
             throw BrowserReferenceError.wrongTab
         }
@@ -71,6 +84,12 @@ public enum BrowserReferenceValidator {
         guard reference.documentNonce == context.documentNonce,
               snapshot.documentNonce == context.documentNonce else {
             throw BrowserReferenceError.documentReplaced
+        }
+        guard let snapshotOrigin = snapshot.origin else {
+            throw BrowserReferenceError.originUnavailable
+        }
+        guard reference.origin == snapshotOrigin, context.origin == snapshotOrigin else {
+            throw BrowserReferenceError.originMismatch
         }
         guard reference.snapshotID == snapshot.id else { throw BrowserReferenceError.staleSnapshot }
         let age = now.timeIntervalSince(snapshot.capturedAt)

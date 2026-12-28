@@ -117,14 +117,16 @@ public struct BrowserElementReference: Hashable, Codable, Sendable {
     public let documentNonce: DocumentNonce
     public let snapshotID: SnapshotID
     public let frameID: FrameID
+    public let origin: BrowserOrigin?
     public let localID: ElementLocalID
 
     public init(
         tabID: BrowserTabID, documentEpoch: DocumentEpoch, documentNonce: DocumentNonce,
-        snapshotID: SnapshotID, frameID: FrameID = .main, localID: ElementLocalID
+        snapshotID: SnapshotID, frameID: FrameID = .main, origin: BrowserOrigin? = nil,
+        localID: ElementLocalID
     ) {
         self.tabID = tabID; self.documentEpoch = documentEpoch; self.documentNonce = documentNonce
-        self.snapshotID = snapshotID; self.frameID = frameID; self.localID = localID
+        self.snapshotID = snapshotID; self.frameID = frameID; self.origin = origin; self.localID = localID
     }
 }
 
@@ -137,6 +139,7 @@ public struct BrowserSnapshot: Codable, Sendable, Identifiable {
     public let tabID: BrowserTabID
     public let documentEpoch: DocumentEpoch
     public let documentNonce: DocumentNonce
+    public var origin: BrowserOrigin? { BrowserOrigin(url: url) }
     public let url: URL
     public let capturedAt: Date
     public let title: String
@@ -196,7 +199,7 @@ public struct BrowserSnapshot: Codable, Sendable, Identifiable {
         guard elements.contains(where: { $0 == element }) else { throw BrowserSnapshotError.elementNotInSnapshot }
         return BrowserElementReference(
             tabID: tabID, documentEpoch: documentEpoch, documentNonce: documentNonce,
-            snapshotID: id, localID: element.id)
+            snapshotID: id, origin: origin, localID: element.id)
     }
 }
 

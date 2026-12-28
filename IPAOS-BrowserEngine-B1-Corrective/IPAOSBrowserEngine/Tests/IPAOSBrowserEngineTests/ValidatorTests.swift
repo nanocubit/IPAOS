@@ -22,25 +22,38 @@ final class ValidatorTests: XCTestCase {
     }
 
     func snapshot(_ e: [BrowserElement], id: SnapshotID = SnapshotID(), tab: BrowserTabID,
-                  epoch: DocumentEpoch? = nil, nonce: DocumentNonce? = nil, capturedAt: Date? = nil) -> BrowserSnapshot {
+                  epoch: DocumentEpoch? = nil, nonce: DocumentNonce? = nil,
+                  capturedAt: Date? = nil, url: URL = URL(string: "https://e.com")!) -> BrowserSnapshot {
         try! BrowserSnapshot(id: id, tabID: tab, documentEpoch: epoch ?? self.epoch,
-                             documentNonce: nonce ?? self.nonce, url: URL(string: "https://e.com")!,
+                             documentNonce: nonce ?? self.nonce, url: url,
                              capturedAt: capturedAt ?? now, title: "", elements: e, truncated: false)
     }
     func fixture(_ e: [BrowserElement]) -> Fixture {
         let tab = BrowserTabID()
-        return Fixture(tab: tab, snapshot: snapshot(e, tab: tab),
-                       context: BrowserTabContext(tabID: tab, documentEpoch: epoch, documentNonce: nonce))
+        let page = snapshot(e, tab: tab)
+        return Fixture(
+            tab: tab,
+            snapshot: page,
+            context: BrowserTabContext(
+                tabID: tab,
+                documentEpoch: epoch,
+                documentNonce: nonce,
+                origin: page.origin))
     }
     func ref(_ f: Fixture, _ e: BrowserElement, tab: BrowserTabID? = nil, epoch: DocumentEpoch? = nil,
-             nonce: DocumentNonce? = nil, snapshotID: SnapshotID? = nil) -> BrowserElementReference {
+             nonce: DocumentNonce? = nil, snapshotID: SnapshotID? = nil,
+             frameID: FrameID = .main, origin: BrowserOrigin? = nil) -> BrowserElementReference {
         BrowserElementReference(tabID: tab ?? f.tab, documentEpoch: epoch ?? self.epoch,
                                 documentNonce: nonce ?? self.nonce, snapshotID: snapshotID ?? f.snapshot.id,
-                                localID: e.id)
+                                frameID: frameID, origin: origin ?? f.snapshot.origin, localID: e.id)
     }
     func ctx(_ f: Fixture, tab: BrowserTabID? = nil, epoch: DocumentEpoch? = nil,
-             nonce: DocumentNonce? = nil) -> BrowserTabContext {
-        BrowserTabContext(tabID: tab ?? f.tab, documentEpoch: epoch ?? self.epoch, documentNonce: nonce ?? self.nonce)
+             nonce: DocumentNonce? = nil, origin: BrowserOrigin? = nil) -> BrowserTabContext {
+        BrowserTabContext(
+            tabID: tab ?? f.tab,
+            documentEpoch: epoch ?? self.epoch,
+            documentNonce: nonce ?? self.nonce,
+            origin: origin ?? f.snapshot.origin)
     }
     func expect(_ expected: BrowserReferenceError, _ r: BrowserElementReference, _ s: BrowserSnapshot,
                 _ c: BrowserTabContext, _ a: BrowserActionKind = .click, at: Date? = nil,
@@ -75,6 +88,16 @@ final class ValidatorTests: XCTestCase {
     func testWrongTabInContext() { let e = element(); let f = fixture([e])
         expect(.wrongTab, ref(f, e), f.snapshot, ctx(f, tab: BrowserTabID())) }
 
+    func testUnsupportedFrameRejectedBeforeOtherReferenceChecks() {
+        let e = element()
+        let f = fixture([e])
+        expect(
+            .unsupportedFrame,
+            ref(f, e, frameID: FrameID(rawValue: "frame-7"), tab: BrowserTabID()),
+            f.snapshot,
+            f.context)
+    }
+
     // --- эпоха: вперёд и назад, во всех трёх местах ---
     func testEpochInContextAheadAndBehind() { let e = element(); let f = fixture([e])
         for v in [3, 5] as [UInt64] {
@@ -97,6 +120,39 @@ final class ValidatorTests: XCTestCase {
     func testNonceInContext() { let e = element(); let f = fixture([e])
         expect(.documentReplaced, ref(f, e), f.snapshot, ctx(f, nonce: DocumentNonce(rawValue: "x"))) }
 
+    func testOriginMismatchInReference() {
+        let e = element()
+        let f = fixture([e])
+        expect(
+            .originMismatch,
+            ref(f, e, origin: BrowserOrigin(url: URL(string: "https://other.example")!)),
+            f.snapshot,
+            f.context)
+    }
+
+    func testOriginMismatchInCurrentContext() {
+        let e = element()
+        let f = fixture([e])
+        expect(
+            .originMismatch,
+            ref(f, e),
+            f.snapshot,
+            ctx(f, origin: BrowserOrigin(url: URL(string: "https://other.example")!)))
+    }
+
+    func testOpaqueSnapshotOriginCannotAuthorizeElementReference() throws {
+        let e = element()
+        let tab = BrowserTabID()
+        let opaqueSnapshot = snapshot([e], tab: tab, url: URL(string: "about:blank")!)
+        let reference = try opaqueSnapshot.reference(to: e)
+        let context = BrowserTabContext(
+            tabID: tab,
+            documentEpoch: epoch,
+            documentNonce: nonce,
+            origin: nil)
+        expect(.originUnavailable, reference, opaqueSnapshot, context)
+    }
+
     func testDifferentSnapshotID() { let e = element(); let f = fixture([e])
         expect(.staleSnapshot, ref(f, e, snapshotID: SnapshotID()), f.snapshot, f.context) }
 
@@ -114,7 +170,8 @@ final class ValidatorTests: XCTestCase {
     // --- элемент ---
     func testMissingElement() { let e = element(); let f = fixture([e])
         let ghost = BrowserElementReference(tabID: f.tab, documentEpoch: epoch, documentNonce: nonce,
-                                            snapshotID: f.snapshot.id, localID: ElementLocalID(rawValue: "zzz"))
+                                            snapshotID: f.snapshot.id, origin: f.snapshot.origin,
+                                            localID: ElementLocalID(rawValue: "zzz"))
         expect(.elementMissing, ghost, f.snapshot, f.context) }
     func testInvisible() { let e = element(visible: false); let f = fixture([e])
         expect(.elementNotVisible, ref(f, e), f.snapshot, f.context) }

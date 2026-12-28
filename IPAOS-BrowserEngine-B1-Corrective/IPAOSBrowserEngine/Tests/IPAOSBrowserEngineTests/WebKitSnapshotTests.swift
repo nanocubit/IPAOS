@@ -44,7 +44,9 @@ final class WebKitSnapshotTests: XCTestCase {
 
     func testNamesAndSensitivity() async throws {
         let a = try adapter()
-        try await a.loadHTMLString(#"<input type=submit value="Pay"><button title="tip">Real</button><input type=password aria-label="pw">"#)
+        try await a.loadHTMLString(
+            #"<input type=submit value="Pay"><button title="tip">Real</button><input type=password aria-label="pw">"#,
+            baseURL: URL(string: "https://example.com")!)
         let s = try await a.takeSnapshot()
         XCTAssertNotNil(named(s, "Pay")); XCTAssertNotNil(named(s, "Real"))
         XCTAssertEqual(named(s, "pw")?.isSensitive, true)
@@ -107,7 +109,9 @@ final class WebKitSnapshotTests: XCTestCase {
     // --- проверка элемента на странице ---
     func testProbeDetectsRemovalWithoutNavigation() async throws {
         let a = try adapter()
-        try await a.loadHTMLString("<button id=b>Go</button>")
+        try await a.loadHTMLString(
+            "<button id=b>Go</button>",
+            baseURL: URL(string: "https://example.com")!)
         let s = try await a.takeSnapshot()
         let t = try target(a, s, "Go")
         let before = try await a.probe(t)
@@ -120,7 +124,9 @@ final class WebKitSnapshotTests: XCTestCase {
 
     func testProbeSeesAvailabilityChange() async throws {
         let a = try adapter()
-        try await a.loadHTMLString("<button id=b>Go</button>")
+        try await a.loadHTMLString(
+            "<button id=b>Go</button>",
+            baseURL: URL(string: "https://example.com")!)
         let s = try await a.takeSnapshot()
         let t = try target(a, s, "Go")
         try await a.evaluateInPageWorldForTesting("document.getElementById('b').disabled = true")
@@ -131,7 +137,9 @@ final class WebKitSnapshotTests: XCTestCase {
 
     func testNewSnapshotReplacesOldProbeTable() async throws {
         let a = try adapter()
-        try await a.loadHTMLString("<button>Go</button>")
+        try await a.loadHTMLString(
+            "<button>Go</button>",
+            baseURL: URL(string: "https://example.com")!)
         let first = try await a.takeSnapshot()
         let old = try target(a, first, "Go")
         _ = try await a.takeSnapshot()
@@ -141,10 +149,14 @@ final class WebKitSnapshotTests: XCTestCase {
 
     func testNewDocumentInvalidatesOldTarget() async throws {
         let a = try adapter()
-        try await a.loadHTMLString("<button>Go</button>")
+        try await a.loadHTMLString(
+            "<button>Go</button>",
+            baseURL: URL(string: "https://example.com")!)
         let s = try await a.takeSnapshot()
         let t = try target(a, s, "Go")
-        try await a.loadHTMLString("<button>Go</button>")
+        try await a.loadHTMLString(
+            "<button>Go</button>",
+            baseURL: URL(string: "https://example.com")!)
         do { _ = try await a.probe(t); XCTFail("ожидалась ошибка") }
         catch { XCTAssertEqual(error as? BrowserAdapterError, .staleTarget) }
     }

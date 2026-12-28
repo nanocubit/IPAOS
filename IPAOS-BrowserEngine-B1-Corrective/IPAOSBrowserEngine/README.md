@@ -19,6 +19,8 @@ R4 вводит отдельное состояние `.recovering`: обычн�
 
 R5 добавляет WebKit-независимую политику admission для navigation action и response, включая MIME type, и фиксирует причины блокировки. Redirect callback не использует `webView.url` для решения безопасности; допустимость ответа проверяется отдельно. `target=_blank` регистрируется без создания второго `WKWebView`. Изменения и policy unit tests ещё не прошли CI; настоящие redirect chains не проверены.
 
+R6.1–R6.2 добавляют fail-closed проверку `frameID == .main` и сопоставление нормализованного `BrowserOrigin` ссылки, snapshot и текущего контекста. HTTP/HTTPS default ports нормализуются; `about:blank` не получает web-origin. Это не активирует `executeDOMAction`, который остаётся unsupported. `PersonalProfileGrant` не является разрешением на сайт, а `WKContentWorld` не является межсайтовой security boundary. R6.1–R6.2 tests ещё не прошли CI.
+
 Тесты приложения и резолвера запускаются из корня репозитория общей схемой `iPAOS`:
 
 ```sh
@@ -53,6 +55,7 @@ xcodebuild test -project iPAOS.xcodeproj -scheme iPAOS -destination 'platform=iO
 - **Редиректы.** `didReceiveServerRedirect...` не используется как security boundary; URL ответа независимо проверяется в `decidePolicyFor navigationResponse`. Поведение на реальных цепочках редиректов не проверено.
 - **Отзыв grant** прекращает использование сессии и завершает ожидающую загрузку; данные хранилища не удаляются.
 - **Закрытые shadow roots, iframe, slot, `designMode`** не поддержаны; `limitations` сообщает об этом в каждом снимке.
+- **Origin:** `BrowserOrigin` сравнивает только HTTP(S) scheme/host/effective port. Opaque origins, включая `about:blank`, не получают web-origin полномочий; межсайтовая изоляция содержимого iframe не реализована.
 - **Тесты гибели процесса** используют имитацию вызова делегата, а не настоящее завершение Web Content Process.
 
 ## Принципы

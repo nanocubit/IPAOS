@@ -71,8 +71,19 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
 
     public var currentContext: BrowserTabContext? {
         boundNonce.map {
-            BrowserTabContext(tabID: tabID, documentEpoch: documentEpoch, documentNonce: $0)
+            BrowserTabContext(
+                tabID: tabID,
+                documentEpoch: documentEpoch,
+                documentNonce: $0,
+                origin: currentOrigin)
         }
+    }
+
+    private var currentOrigin: BrowserOrigin? {
+        guard let url = webView.url ?? lastCommittedURL else {
+            return nil
+        }
+        return BrowserOrigin(url: url)
     }
 
     public init(
@@ -377,7 +388,10 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
             let before = documentEpoch
             guard target.reference.tabID == tabID,
                   target.reference.documentEpoch == before,
-                  target.documentNonce == boundNonce else {
+                  target.documentNonce == boundNonce,
+                  target.reference.frameID == .main,
+                  let currentOrigin,
+                  target.reference.origin == currentOrigin else {
                 throw BrowserAdapterError.staleTarget
             }
             let json = try await callPageScript(

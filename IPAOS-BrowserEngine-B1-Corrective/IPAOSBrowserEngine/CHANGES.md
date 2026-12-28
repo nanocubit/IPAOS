@@ -70,6 +70,19 @@
 | Recovery tests | Проверяют запрет обхода, timeout, cancellation, сохранение сессии и гонку commit/termination | Добавлены; сборочная проверка прошла, результат тестов отдельно не зафиксирован |
 | Реальное завершение Web Content Process | Не покрыто симуляционным callback | Не проверено |
 
+# R6.1–R6.2: Document/Frame Identity & Origin Isolation — implementation pending CI
+
+| Компонент | Изменение | Статус |
+|---|---|---|
+| Frame identity | Валидатор отклоняет любой `frameID`, кроме `.main`, до остальных проверок; `probe` повторно проверяет frame fail-closed | Реализовано в исходниках |
+| Origin identity | `BrowserOrigin` нормализует HTTP(S) scheme, hostname и эффективный port; стандартные порты эквивалентны implicit port | Реализовано в исходниках |
+| Ссылка и текущий документ | Origin включён в `BrowserElementReference` и `BrowserTabContext`; валидатор сверяет его с URL snapshot/current context, а `probe` — с текущим URL WebKit | Реализовано в исходниках |
+| Opaque/unsupported origin | `about:blank` и неподдерживаемые схемы не получают web-origin; валидатор отказывает в выдаче `ValidatedTarget` | Реализовано в исходниках |
+| Regression tests | Добавлены frame spoofing, origin mismatch и normalization tests; probe fixtures используют явный HTTPS base URL | Добавлены; CI ещё не запускался |
+| Capability enforcement | `executeDOMAction` остаётся `.unsupported`; эти изменения не включают выполнение действий | Сохранено |
+
+`PersonalProfileGrant` по-прежнему разрешает использование профиля для задачи, но не наделяет сайт полномочиями. `WKContentWorld` остаётся изоляцией пространства скриптов, а не границей безопасности между сайтами.
+
 # R5: Navigation Admission & Redirect Integrity — implementation pending CI
 
 | Компонент | Изменение | Статус |
