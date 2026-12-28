@@ -28,6 +28,7 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
     public private(set) var state: BrowserAdapterState = .live
     public private(set) var lastCommittedURL: URL?
     public private(set) var blockedNavigations: [URL] = []
+    public private(set) var navigationBlockEvents: [BrowserNavigationBlockEvent] = []
     public private(set) var popupRequests: [URL] = []
     public private(set) var lastNavigationError: String?
 
@@ -162,6 +163,17 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
                 cancelLoad(id: id, error: error)
             }
             return false
+        }
+    }
+
+    private func recordNavigationBlock(
+        url: URL?,
+        reason: BrowserNavigationBlockReason
+    ) {
+        navigationBlockEvents.append(
+            BrowserNavigationBlockEvent(url: url, reason: reason))
+        if let url {
+            blockedNavigations.append(url)
         }
     }
 
@@ -494,14 +506,8 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!
     ) {
         guard state != .closed else { return }
-        guard !BrowserURLPolicy.isAllowed(webView.url) else { return }
-        if let url = webView.url {
-            blockedNavigations.append(url)
-        }
-        webView.stopLoading()
-        if navigation === activeNavigation, let id = pendingLoad?.id {
-            finishLoad(id: id, .failure(BrowserAdapterError.blockedByPolicy))
-        }
+        // The redirect callback does not provide a reliable final response URL.
+        // Navigation response admission is enforced in decidePolicyFor response.
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -524,11 +530,13 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
             return .cancel
         }
         let url = navigationAction.request.url
-        if BrowserURLPolicy.isAllowed(url) { return .allow }
-        if let url {
-            blockedNavigations.append(url)
+        switch BrowserNavigationPolicy.evaluateAction(url: url) {
+        case .allow:
+            return .allow
+        case .cancel(let reason):
+            recordNavigationBlock(url: url, reason: reason)
+            return .cancel
         }
-        return .cancel
     }
 
     public func webView(
@@ -538,14 +546,17 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         guard usableOrFailPending(allowRecovery: pendingLoad?.allowsRecovery == true) else {
             return .cancel
         }
-        guard BrowserURLPolicy.isAllowed(navigationResponse.response.url),
-              navigationResponse.canShowMIMEType else {
-            if let url = navigationResponse.response.url {
-                blockedNavigations.append(url)
-            }
+        let url = navigationResponse.response.url
+        switch BrowserNavigationPolicy.evaluateResponse(
+            url: url,
+            canShowMIMEType: navigationResponse.canShowMIMEType
+        ) {
+        case .allow:
+            return .allow
+        case .cancel(let reason):
+            recordNavigationBlock(url: url, reason: reason)
             return .cancel
         }
-        return .allow
     }
 
     public func webView(
@@ -555,9 +566,16 @@ public final class WKBrowserAdapter: NSObject, WKNavigationDelegate, WKUIDelegat
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         guard state != .closed else { return nil }
-        if let url = navigationAction.request.url, BrowserURLPolicy.isAllowed(url) {
-            popupRequests.append(url)
+        let url = navigationAction.request.url
+        switch BrowserNavigationPolicy.evaluateAction(url: url) {
+        case .allow:
+            if let url {
+                popupRequests.append(url)
+            }
+        case .cancel(let reason):
+            recordNavigationBlock(url: url, reason: reason)
         }
+        // Popups are recorded, but this adapter never creates a second WKWebView.
         return nil
     }
 }

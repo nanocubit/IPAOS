@@ -59,7 +59,7 @@
 
 В отдельном прогоне `testGrantRevokedDuringLoadFailsLoadAndLocksSession` получил `navigationTimedOut` вместо `grantInvalid`: WebKit callback не пришёл до таймаута. Timeout теперь перепроверяет доступ и возвращает ошибку доступа при истёкшем grant; тест использует подавление `didFinish`, чтобы пройти именно по этой ветке.
 
-# R4: Web Content Process Recovery Lifecycle — implementation pending CI
+# R4: Web Content Process Recovery Lifecycle — build passed
 
 | Компонент | Изменение | Статус |
 |---|---|---|
@@ -67,5 +67,15 @@
 | Обычные navigate/reload после termination | Не сбрасывают `.processTerminated`; восстановление доступно только через `recoverByReloading()` | Реализовано в исходниках |
 | Recovery completion | `.user` возвращается в `.live` на `didCommit`, `.agent` — на `didFinish`; timeout/cancellation возвращают `.processTerminated`, terminal-состояния вроде `.grantInvalid` сохраняются | Реализовано в исходниках |
 | Termination callback | Инвалидирует epoch, завершает pending operation и игнорирует повторные уведомления | Реализовано в исходниках |
-| Recovery tests | Проверяют запрет обхода, timeout, cancellation, сохранение сессии и гонку commit/termination | Добавлены; CI ещё не запускался |
+| Recovery tests | Проверяют запрет обхода, timeout, cancellation, сохранение сессии и гонку commit/termination | Добавлены; сборочная проверка прошла, результат тестов отдельно не зафиксирован |
 | Реальное завершение Web Content Process | Не покрыто симуляционным callback | Не проверено |
+
+# R5: Navigation Admission & Redirect Integrity — implementation pending CI
+
+| Компонент | Изменение | Статус |
+|---|---|---|
+| Action/response admission | Общая WebKit-независимая политика проверяет URL действия и ответа; ответ дополнительно требует поддерживаемый MIME type | Реализовано в исходниках |
+| Диагностика блокировок | Записываются URL и тип причины, включая отсутствующий URL и неподдерживаемый MIME type | Реализовано в исходниках |
+| Redirect callback | Не использует `webView.url` как границу безопасности; URL ответа проверяется отдельно в response policy callback | Реализовано в исходниках; реальные redirect chains не проверены |
+| `target=_blank` | Допустимый запрос фиксируется; второй `WKWebView` не создаётся | Реализовано в исходниках |
+| Policy unit tests | Проверяют схемы URL, missing URL, MIME type и приоритет причины без запуска WebKit | Добавлены; CI ещё не запускался |
